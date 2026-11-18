@@ -11,7 +11,7 @@ This document is the primary guidance file for AI Assistants (Claude / Antigravi
   1. **Body** — is this pixel part of a larva?
   2. **Boundary** — is this pixel on the contour of a larva? (separates touching/overlapping larvae)
   3. **Disease** — does this pixel belong to a Grasserie larva?
-- **Per-larva post-processing** (`src/metrics.py::split_instances`): seeds = body − boundary → watershed back over the body → one region per larva → mean disease probability over the region decides **Healthy / Grasserie for that larva**. *(This describes the B1 pipeline. Since 30/10 the baseline is spatial embedding **without** watershed, see §3.6.)*
+- **Per-larva post-processing** (`src/metrics.py::split_instances`): seeds = body − boundary → watershed back over the body → one region per larva → mean disease probability over the region decides **Healthy / Grasserie for that larva**. *(This describes the B1 pipeline. Since 30/10 the baseline is spatial embedding **without** watershed, see §3.5.)*
 - **Joint loss**:
   $$\mathcal{L} = \lambda_{\text{body}}(\text{BCE}+\text{Dice}) + \lambda_{\text{bnd}}(\text{BCE}+\text{Dice}) + \lambda_{\text{dis}}\,\text{BCE}_{\text{inside body}}$$
   All terms skip **ignore regions** (`valid = 0`: real larvae without labels, tiny fragments); metrics do not count predictions there as errors.
@@ -63,7 +63,7 @@ source .venv/bin/activate   # Python 3.12, torch 2.4.1 + CUDA 12.4, mamba_ssm 2.
 ### 3.2. Data
 ```bash
 # SAM 3 pseudo-masks from YOLO boxes
-python utils/sam3_label_from_yolo.py --input-yaml data/yolo_bbox/data.yaml --output-dir <out> --prompt silkworm --no-box-fallback --device cuda
+python utils/sam3_label_from_yolo.py --input-yaml data/legacy/yolo_bbox/data.yaml --output-dir <out> --prompt silkworm --no-box-fallback --device cuda
 
 # Augmented per-larva dataset (one call per split; sources never cross splits). Full pipeline for the current data:
 python utils/build_sam3_seg_v2/fix_seg_v3.py train valid test   # fix SAM 3 masks from the rescan → data/sam3_seg_v3
@@ -84,6 +84,13 @@ python -m experiments.multitask_vmunet.evaluate --checkpoint ... --split test_re
 - Run training in `tmux` (`tmux new -s <name>`, detach with Ctrl+b d); it survives closing the terminal but not a server reboot, then use `--resume`.
 
 - **Mixed data** (v3 + `dense_seg_v2`, disease loss off for the dense photos): VM-UNet scripts `multitask_vmunet_spatialemb/spatialonly` take `--train-mix v3:1 dense_v2:8` (`src/dataset_instance.py::MixedScaleCropDataset`, sources in `MIX_SOURCES`); SOLOv2 (`experiments/solov2`, variants `r50` / `mamba` / `vmunet`) takes `--train-sets v3:train dense_v2:train*8`. `utils/launch_mix_runs.sh` starts the five runs in tmux (`mix_*` sessions).
+- **Architecture variants** (same loss, data and training as the baseline; only `--arch` and `--seed` differ):
+
+  ```bash
+  python -m experiments.multitask_vmunet_arch.test_arch                                   # shape / parameter check of every arch
+  python -m experiments.multitask_vmunet_arch.train --gpu 1 --arch branch --seed 42 --train-mix v3:1 dense_v2:8 \
+      --out-dir Reports/Meeting_<date>/checkpoints/multitask_vmunet_arch_branch           # arch: base | deep3 | branch | attn | x0skip
+  ```
 
 ### 3.4. Metrics in `train_log.csv`
 | Column | Meaning |
@@ -98,40 +105,21 @@ Objects smaller than `min_area` (100 px at 256²) are ignored on both sides (SAM
 
 ⚠️ **Counting convention**: one larva = one id, even when a leaf hides it into several pieces. `split_instances` outputs one region per connected piece, so on composed images `inst_f1` is capped near **0.79** even for perfect maps (0.99 if each piece counted as a larva). Do not read the low precision on `valid`/`test` (≈0.66) as the model missing larvae: most of it is pieces of one larva counted as several. Details in `DATASET_STRUCTURE.md` §2.5.
 
-### 3.5. Research scope and decisions (meeting 2026-10-17; keep in sync with `meetings/2026-10-17.md`)
-| Topic | Decision | Status |
-|---|---|---|
-| Direction | **Adaptation**: a *lightweight* model that still solves the *general* problem (Limitation 2: fails on unfamiliar / dense photos). Borrow solutions that existing papers give for similar problems and apply them to silkworms; first step is reading papers (object occlusion / overlapping, then L2). ("Papers on humans" was only an example said at the meeting, not a requirement; corrected 2026-10-28) | Decided by the advisor |
-| Experiments | Improve the VM-UNet baseline through **architecture** and **loss**, one change at a time, everything logged. In parallel stay open: try and compare other models ("try and try", no selection criterion yet) | Decided; **the "other models" part was superseded on 30/10** (see §3.6) |
-| Counting | A larva hidden by a leaf into several pieces counts as **one** larva (the official convention). Because `split_instances` returns one region per piece, this makes occlusion (L1) a **real** limitation of the current post-processing (ceiling ≈ 0.79 on composed images). Also report the per-piece number as a supplement | Decided by the student |
-| "Centre" larva | A larva whose **whole body is visible** (not cut by the image border). Larvae at the border show only half or a sliver of the body. Early stage: evaluate only centre larvae (also report all larvae); border larvae are for later but must eventually be handled. Use "does not touch the image border" as the rule | Decided; the margin is not defined |
-| Out-of-domain test set | Probably **augmented** images (not decided) | Undecided |
-| "Lightweight" | No target yet (VM-UNet has 27.4 M parameters) | Undecided |
+### 3.5. Where the current decisions and results live (read these before working)
 
-### 3.6. Decisions of meeting 2026-10-30 (keep in sync with `meetings/2026-10-30.md`; the next meeting, planned for 13/11, was moved to the following week, date not set)
-| Topic | Decision | Status |
-|---|---|---|
-| Direction | Stay on **spatial embedding** (pixels pulled to the larva centre, Neven 2019). No more other models (SOLOv2 etc. stop; they remain only as reference runs) | Decided by the advisor |
-| Loss | **Keep the spatial-embedding loss as it is; do not tune it or add any loss.** The problem is not the loss | Decided by the advisor |
-| Architecture | Work on the **architecture** so the model sees the whole larva (high level), not only its pieces; one change at a time, everything logged | Decided by the advisor |
-| Comparison | **Baseline vs improved version** (baseline = an existing method applied as is) | Decided by the advisor |
-| Watershed | **Dropped.** Baseline = VM-UNet + spatial embedding, larvae separated by clustering around seeds (`cluster_spatial_embeddings`), no `split_instances` / watershed. Reasons: watershed gives one region per connected piece, against the "one id per larva" convention (same E2 model on composed `test`: 0.739 with watershed vs 0.907 without); it merges clumps on the dense `data/test` photos; Neven's method has no watershed. "With vs without watershed on the same E2" stays as an ablation | Decided by the student (30/10, after the meeting) |
-| Which baseline exactly | **E3 `spatialonly`** = the simplest version: VM-UNet + spatial embedding (body + disease + offset/σ/seed channels, no boundary channel, no watershed). It does **not solve the problem yet** (larvae hidden in ≥ 3 pieces, crowded overlaps), which is what the architecture work must improve. E2 (`spatialemb`: boundary channel, with or without watershed) becomes an **ablation**, not the baseline. E2 vs E3 differ ≤ 0.015, inside one-seed noise | Decided by the student (30/10) |
-| Model names | Use descriptive names, not E1/E2/E3: **VM-UNet + Watershed** (B1), **VM-UNet + Discriminative** (E1), **VM-UNet + Spatial + biên** (E2), **VM-UNet + Spatial** (E3 = baseline), plus the data it was trained on ("train v3" or "train v3 + ảnh dày"). Official baseline: **VM-UNet + Spatial (train v3 + ảnh dày)** = `spatialonly_mix`. Folder and `run.yaml` names stay unchanged (the Excel keys on them). In test figures the answer panel is always named **Ground truth** | Decided by the student (9/11) |
-| Baseline starting point | VM-UNet + Spatial (train v3 + ảnh dày), `v3:test`, one seed (`results/vmunet/analysis/baseline_analysis.md`): `e2e_f1` **0.903**, `test_real` 0.985. Larva hidden in 1 / 2 / ≥ 3 pieces recognised **95.5 % / 89.2 % / 73.5 %** (split in two: 1.2 / 10.8 / 18.7 %); per 100 larvae: 7.4 extra regions, 4.7 wrong merges. The problem left is larvae in ≥ 3 pieces and wrong merges (only measurable on composed images) | Measured 9/11 |
-| Watershed ablation | `boundary_thr` swept on `valid` (0.2–0.8): `e2e_f1` only 0.740–0.748, so the threshold does not rescue watershed (test 0.746 vs 0.918 for spatial on the same model). **But counted per piece, watershed is not worse** (0.904 vs 0.884–0.886): the gap comes from the one-id-per-larva convention (watershed splits 53 % of 2-piece larvae into ≥ 2 regions). The reason for dropping watershed therefore rests on that convention, to be defended by the task (per-larva diagnosis) **Ảnh dày có đáp án (`dense_seg_v2:test`, 323 con, 512², 10/11):** watershed `inst_f1` 0.733 so với 0.878 của spatial, gộp nhầm 13.9 so với 3.7 trên 100 con, thua cả khi đếm theo từng mảnh (0.725 so với 0.858); ngưỡng chọn trên ảnh dày vẫn 0.2. Đây là bằng chứng cho lý do "watershed gộp đám dính nhau" (`results/vmunet/analysis/watershed_dense.md`). | Measured 9/11, 10/11 |
+The advisor's decisions, the action items and the latest measurements change every meeting, so they are **not copied here** (copies drift). Before any task:
+1. Read the newest `meetings/<date>.md`: the advisor's decisions and action items. It overrides every older note.
+2. Read the newest `Reports/Meeting_<date>/meeting_preparation.md`: what was measured since, with numbers and open questions for the advisor.
+3. Older minutes (`meetings/*.md`) only for history or when the latest one points to them.
 
-`split_instances` and the boundary channel stay in the code only to reproduce B1 / E1 / E2 (older reports).
-
-### 3.7. Measured since 30/10 (13–14/11; details in `Reports/Meeting_2026-11-13/meeting_preparation.md`; the advisor has not seen it yet)
-| Topic | Result | Status |
-|---|---|---|
-| Seed noise of the baseline | 3 seeds (`spatialonly_mix`, `arch_base_s1`, `arch_base_s2`): `e2e_f1` test **0.903 ± 0.003**, ≥ 3-piece larvae recognised 73.7 ± 0.3 %, `test_real` 0.983 ± 0.004, labelled dense photos (512²) 0.884 ± 0.005 | Measured |
-| Architecture variants (`experiments/multitask_vmunet_arch`, loss unchanged, one seed each) | `branch` (separate decoder) 0.915, `deep3` (deeper stage 3) 0.914, `attn` (one global self-attention block at 16×16) 0.908 on composed `test`; **none improves real photos or dense photos** (`attn` is worse on dense: 0.865); ≥ 3-piece recognised 77.1 / 75.9 / 71.7 %. `x0skip` not run | Measured |
-| Why architecture does not help | Effective receptive field of the offset output already covers the other pieces of the same larva in 99 % of (piece, piece) pairs, so missing global context is not the main cause; 52 % of the ≥ 3-piece failures and 50 % of the 2-piece failures are pieces pointing to different centres | Measured (gradient shows dependence, not correct use) |
-| Training data | ≥ 3-piece larvae are 7.4 % of the composed training larvae (8.2 % in test), i.e. not rare, but they exist **only in composed images** (real: 1 two-piece larva in 7,128; dense: 0.1 % ≥ 3 pieces) | Measured |
-| Directions from the literature (`Reports/Meeting_2026-11-13/Hướng cải thiện tách con tằm.md`) | A: offsets to the centre of the **whole** larva (full mask is free from copy-paste); B: occlusion-targeted copy-paste; E: pretrained weights. All three are **not architecture changes** (target / data / initialisation), so they need the advisor's approval | Open: to ask the advisor |
-
+Standing conventions (stable; they do not depend on one meeting):
+- **Instance method**: spatial embedding (Neven 2019); larvae are separated by clustering around seeds (`cluster_spatial_embeddings`), **no watershed**. `split_instances` and the boundary channel stay in the code only to reproduce B1 / E1 / E2 (older reports); "with vs without watershed on the same E2" is an ablation.
+- **Official baseline**: **VM-UNet + Spatial (train v3 + ảnh dày)** = `spatialonly_mix` (body + disease + offset/σ/seed channels, no boundary channel). Architecture variants live in `experiments/multitask_vmunet_arch` (`--arch base|deep3|branch|attn|x0skip`); the loss, data and training stay the baseline's.
+- **Model names** in reports and figures are descriptive, not E1/E2/E3: **VM-UNet + Watershed** (B1), **VM-UNet + Discriminative** (E1), **VM-UNet + Spatial + biên** (E2), **VM-UNet + Spatial** (E3), plus the training data ("train v3" or "train v3 + ảnh dày"). Folder and `run.yaml` names stay unchanged (the Excel keys on them). In test figures the answer panel is always named **Ground truth**.
+- **Counting**: one larva = one id even when a leaf hides it into several pieces (§3.4); the per-piece number is only a supplement. This convention is what makes watershed score lower; defend it by the task (one diagnosis per larva), not by saying watershed is worse in absolute terms.
+- **One change at a time**, everything logged (version, config, epoch). A difference between one-seed runs smaller than the seed noise of the baseline (3 seeds, see the latest `meeting_preparation.md`) is not a result.
+- **"Centre" larva** = whole body visible (does not touch the image border); evaluate centre larvae first and also report all larvae.
+- Labels are SAM 3 pseudo-masks; the ground truth of the dense photos in `data/test` is SAM 3 as well, so it only compares models with each other.
 
 ---
 
@@ -152,10 +140,11 @@ Objects smaller than `min_area` (100 px at 256²) are ignored on both sides (SAM
 ## 📊 5. Datasets
 
 See [`DATASET_STRUCTURE.md`](DATASET_STRUCTURE.md).
-- `data/yolo_bbox` — raw images + boxes + disease class.
+- `data/legacy/yolo_bbox` — raw images + boxes + disease class (moved to `legacy/`; `utils/` scripts that read it still hard-code `data/yolo_bbox`, see DATASET_STRUCTURE §1).
 - `data/sam3_aug20k_v3` — **primary**: per-larva maps (`masks_inst`, `masks_cls`, `masks_ignore`); `train` 19,989 (6,872 real + 13,117 composed; 11 damaged composed images removed on 2026-10-17, see DATASET_STRUCTURE §2.5) / `valid` 1,000 / `test` 1,000 (composed) and `valid_real` 505 / `test_real` 499 (real photos). Built from `sam3_seg_v3`: scene-based split (old Roboflow split leaked ~80% of valid/test), SAM 3 masks fixed by a thorough rescan (bad masks removed, missing larvae added or put in `masks_ignore/`).
 - `data/dense_seg_v2` — **dense multi-larva photos** with per-larva masks and **no disease label** (`fl.v2i.coco` CC BY 4.0 + Silkynet; 563 train / 40 valid / 20 test; 12,326 larvae). = `data/legacy/dense_seg_v1` (original polygons, which miss many larvae) + larvae added by a SAM 3 scan (score ≥ 0.7 → label, 0.5–0.7 → ignore; `utils/build_dense_seg/apply_sam3_missing.py`). Disease class is `3 = unknown`: dataset returns `disease = -1`, the disease loss skips it and scoring never counts a diagnosis there as wrong (`e2e_f1 = inst_f1`). For Limitation 2; see DATASET_STRUCTURE §2.7. Larvae SAM 3 scores < 0.5 are still unlabelled.
 - `data/legacy/` — everything older: `sam3_seg_v2` (source before the rescan), `sam3_seg_v3`, `sam3_scan` (raw rescan detections), `sam3_aug20k` (built from v2, masks not fixed; used by run `2026-10-14_00-01-58`), `sam3_aug20k_v1` (leaky), `sam3_seg`, `mixed_10k`, `silkynet_seg`. `sam3_seg`, `sam3_aug20k_v1` and `mixed_10k` are approximate rebuilds of folders deleted on 2026-10-12, so `multitask_vmunet_v1` and `multitask_swinunet` can only be retrained after pointing them to `data/legacy/...`.
+- `data/test` — 2 dense real photos with no labels (out of the training domain, mandatory visual check, §3.3). `data/test_sam3_gt` = SAM 3 pseudo-labels of those two photos (46 and 29 larvae; `summary.md`), used to compare models with each other, not as true ground truth.
 - Labels are SAM 3 pseudo-masks and class-from-filename; they have not been checked by an expert.
 
 Rules: split by **scene**, never by image (near-identical shots of one larva stay together); raw data is read-only; paths in code are relative to the project root; `images/<stem>` ↔ `masks*/<stem>.png` ↔ `labels/<stem>.txt`.
@@ -179,6 +168,7 @@ Rules: split by **scene**, never by image (near-identical shots of one larva sta
 | Data generation | [`utils/augment_mixed_10k.py`](utils/augment_mixed_10k.py), [`utils/build_sam3_seg_v2/`](utils/build_sam3_seg_v2/) |
 | Run outputs | `Reports/Meeting_<date>/checkpoints/multitask_vmunet/<timestamp>/` |
 | Results of a model | `Reports/Meeting_<date>/results/<family>/{scores/<model>,images,images_dense,data_test_photos}/` (`vmunet/`, `solov2/`), all models together in `results/comparison/` (see `results/README.md`) |
+| Advisor decisions and action items | newest `meetings/<date>.md` (see §3.5); the learning plan is `docs/learning_roadmap.md` |
 | Current limitations of the baseline | `Reports/Meeting_2026-10-17/results/limitations_summary.md` |
 | Content for the next advisor meeting | `Reports/Meeting_<date>/meeting_preparation.md` (Vietnamese; made with the project skill `.claude/skills/meeting-preparation`); minutes in `meetings/<date>.md` |
 | Results table | `Reports/experiment_results.xlsx` (was `ketqua_thi_nghiem.xlsx` until 2026-10-28) |

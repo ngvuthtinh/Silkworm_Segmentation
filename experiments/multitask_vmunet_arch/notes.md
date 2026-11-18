@@ -1,6 +1,6 @@
 # multitask_vmunet_arch — biến thể kiến trúc của VM-UNet + Spatial
 
-Kế hoạch: `Reports/Meeting_2026-11-13/PLAN.md`. Baseline: `multitask_vmunet_spatialonly` (chính thức: bản train v3 + ảnh dày, `spatialonly_mix`).
+Kế hoạch: `Reports/Meeting_2026-11-18/PLAN.md`. Baseline: `multitask_vmunet_spatialonly` (chính thức: bản train v3 + ảnh dày, `spatialonly_mix`).
 
 **Quy tắc (quyết định 30/10):** giữ nguyên loss spatial embedding, data, tối ưu, cách gom cụm; mỗi lần chỉ đổi MỘT thứ về kiến trúc.
 Mục tiêu: con bị che từ 3 mảnh trở lên (baseline nhận đúng 73.5%, bị tách đôi 18.7%) mà không tăng gộp nhầm (4.7/100) và không tụt `e2e_f1` (0.903).
@@ -15,7 +15,7 @@ Mục tiêu: con bị che từ 3 mảnh trở lên (baseline nhận đúng 73.5%
 | `x0skip` | 2c | cộng thêm skip 64×64 (`skip_list[0]`, baseline bỏ phí) vào đầu ra tầng decoder cuối | 27.43 M (+0.00 M) |
 | `attn` | 2d | thêm một khối self-attention toàn cục (6 đầu, MLP ×4, mã vị trí sin/cos, khởi tạo = phép đồng nhất) sau `layers_up[1]` (16×16×384) | 29.20 M (+1.77 M) |
 
-Kết quả `attn` (một seed, 13/11): nhận đúng con ≥3 mảnh 71.7% (baseline 73.7 ± 0.3%), ảnh dày 512² 0.865 (baseline 0.884 ± 0.005): không cải thiện. Vùng nhìn hiệu dụng của baseline đã phủ 99% cặp mảnh cùng con (`Reports/Meeting_2026-11-13/results/vmunet/analysis/receptive_field.md`).
+Kết quả `attn` (một seed, 13/11): nhận đúng con ≥3 mảnh 71.7% (baseline 73.7 ± 0.3%), ảnh dày 512² 0.865 (baseline 0.884 ± 0.005): không cải thiện. Vùng nhìn hiệu dụng của baseline đã phủ 99% cặp mảnh cùng con (`Reports/Meeting_2026-11-18/results/vmunet/analysis/receptive_field.md`).
 
 `branch`, `attn` và `x0skip` được cài bằng lớp con của `SpatialOnlyVMUNet` (`model.py`), không sửa `models/vmunet`. Đầu ra luôn `[B, 7, H, W]` nên loss, `split`, suy luận và chấm điểm dùng lại nguyên.
 Hai nhánh của `branch` khởi tạo bằng sao chép (`deepcopy`) hai tầng decoder cuối đã khởi tạo, nên bắt đầu giống nhau và tách ra khi train.
@@ -38,7 +38,7 @@ python -m experiments.multitask_vmunet_arch.test_arch --gpu 1                   
 python -m experiments.multitask_vmunet_arch.train --smoke-test --gpu 1 --arch branch --train-mix v3:1 dense_v2:8
 # train thật (trong tmux), cùng data với baseline spatialonly_mix:
 python -m experiments.multitask_vmunet_arch.train --gpu 1 --arch branch --seed 42 --train-mix v3:1 dense_v2:8 \
-    --out-dir Reports/Meeting_2026-11-13/checkpoints/multitask_vmunet_arch_branch
+    --out-dir Reports/Meeting_2026-11-18/checkpoints/multitask_vmunet_arch_branch
 ```
 
 Mỗi run phải có `--train-mix v3:1 dense_v2:8` (như baseline); nếu quên thì chạy trên v3 thuần và không so sánh được với `spatialonly_mix`.
@@ -50,7 +50,7 @@ Mỗi run phải có `--train-mix v3:1 dense_v2:8` (như baseline); nếu quên 
 - Nhóm con bị che từ 3 mảnh chỉ có 166 con (sai số khoảng ±3.4 điểm phần trăm): chạy `--arch base` với 2 seed khác để biết nhiễu thật của baseline, rồi mới so các biến thể.
 - Mọi run: kiểm tra 2 ảnh `data/test` (báo cả xác suất kênh thân).
 
-## Kết quả (14/11; `v3:test`, một seed mỗi biến thể; số đầy đủ ở `Reports/Meeting_2026-11-13/results/vmunet/analysis/arch_comparison.md`)
+## Kết quả (14/11; `v3:test`, một seed mỗi biến thể; số đầy đủ ở `Reports/Meeting_2026-11-18/results/vmunet/analysis/arch_comparison.md`)
 
 Baseline 3 seed (`spatialonly_mix`, `arch_base_s1`, `arch_base_s2`): `e2e_f1` `test` 0.903 ± 0.003, nhận đúng con ≥3 mảnh 73.7 ± 0.3%, `test_real` 0.983 ± 0.004, ảnh dày 512² 0.884 ± 0.005.
 

@@ -10,12 +10,13 @@ Folder names are short and lowercase. The suffix tells you the content: `_bbox` 
 
 ```text
 data/
-├── yolo_bbox/          # Raw data: images + YOLO boxes + disease class (Roboflow export, original split)
 ├── sam3_aug20k_v3/     # ⭐ Per-larva dataset used for training and testing (train / valid / test / valid_real / test_real)
-├── test/               # 2 dense real photos outside the training domain, for qualitative checks
-├── dense_seg_v2/       # ⭐ dense_seg_v1 + larvae added by a SAM 3 scan (see §2.7)
-├── dense_seg_v1/       # (now in legacy/) Dense multi-larva photos: per-larva polygons, NO disease label (fl.v2i.coco + Silkynet), see §2.7
+├── dense_seg_v2/       # ⭐ Dense multi-larva photos, per-larva masks, NO disease label: dense_seg_v1 + larvae added by a SAM 3 scan (see §2.7)
+├── test/               # 2 dense real photos (no labels) outside the training domain, for qualitative checks (see §2.8)
+├── test_sam3_gt/       # SAM 3 pseudo-labels of those 2 photos, for comparing models with each other (see §2.8)
 └── legacy/             # Older data, kept to reproduce earlier results (see §2.6)
+    ├── yolo_bbox/      #   Raw data: images + YOLO boxes + disease class (Roboflow export, original split; see §2.1)
+    ├── dense_seg_v1/   #   Dense photos, original polygons only (before the SAM 3 completion), see §2.7
     ├── sam3_seg_v2/    #   Source masks before the SAM 3 rescan (input of the v3 fix)
     ├── sam3_seg_v3/    #   ⭐ Source masks after the SAM 3 rescan (input of sam3_aug20k_v3)
     ├── sam3_scan/      #   Raw SAM 3 rescan detections (dets/<stem>.npz), input of fix_seg_v3.py
@@ -33,7 +34,7 @@ data/
 
 Lineage: `yolo_bbox` → SAM 3 (+ repair, scene split, ignore regions) → `sam3_seg_v2` → SAM 3 rescan + mask fix → `sam3_seg_v3` → augment → `sam3_aug20k_v3`
 
-> 📦 Moved to `data/legacy/` on 2026-10-15: `sam3_aug20k`, `silkynet_seg`, `sam3_scan`, `sam3_seg_v2`, `sam3_seg_v3`. The scripts that rebuild data (`fix_seg_v3.py`, `sam3_scan_dets.py`, `build_aug20k_v3.sh`) still hard-code `data/sam3_seg_v2`, `data/sam3_scan`, `data/sam3_seg_v3`: move the folders back, or edit the paths, before rerunning them. Training and evaluation only read `data/sam3_aug20k_v3`.
+> 📦 Moved to `data/legacy/` (2026-10-15 and later): `yolo_bbox`, `sam3_aug20k`, `silkynet_seg`, `sam3_scan`, `sam3_seg_v2`, `sam3_seg_v3`, `dense_seg_v1`. The scripts that rebuild data (`fix_seg_v3.py`, `sam3_scan_dets.py`, `build_aug20k_v3.sh`, `build_v2.py`, `group_scenes.py`, `detect_all.py`, `augment_mixed_10k.py`) still hard-code `data/yolo_bbox`, `data/sam3_seg_v2`, `data/sam3_scan`, `data/sam3_seg_v3`: move the folders back, or edit the paths, before rerunning them. Training and evaluation only read `data/sam3_aug20k_v3` and `data/dense_seg_v2`.
 
 ---
 
@@ -41,7 +42,7 @@ Lineage: `yolo_bbox` → SAM 3 (+ repair, scene split, ignore regions) → `sam3
 
 Class mapping used everywhere: **`0` = Grasserie (diseased), `1` = Healthy**. The class comes from the filename prefix (`Grasserie*` / `Healthy*`). Every YOLO label line agrees with it (checked on all 8,975 images). The disease labels have not been checked by an expert.
 
-### 2.1. `yolo_bbox`: raw YOLO dataset
+### 2.1. `yolo_bbox` (now `data/legacy/yolo_bbox`): raw YOLO dataset
 - 8,975 images at 640×640. Original Roboflow split: train 7,978, valid 499, test 498.
 - Roboflow made 2 copies of every train image, differing only by a random exposure change (±22%). No flips or rotations were applied.
 - ⚠️ **The original split leaks.** The photos come in long sessions: many shots of the same larva on the same leaf, sometimes more than 70. The dataset has 8,975 images but only **~1,135 distinct scenes**, and Roboflow split them image by image. SIFT matching found a same-scene image in train for **~80% of valid and test images**. Do not use this split for evaluation.
@@ -146,6 +147,11 @@ Built by `utils/build_dense_seg/build_dense_seg_v1.py` for Limitation 2 (photos 
 - Split by scene (pixel similarity as in `group_scenes.py`, no SIFT): `valid`/`test` keep **one** copy per source photo. `valid`/`test` are small (40 / 20 images, 554 / 241 larvae), so their scores are noisy; change `--valid-frac` / `--test-frac` and rebuild if needed. Silkynet is a single scene and cannot be evaluated on.
 - ⚠️ **Labels are partial.** In dense photos several visible larvae have no polygon (seen in `fl_219` of the test split), and they are *not* in `masks_ignore/`, so training reads them as background. SAM 3 scan (2026-10-28, `utils/build_dense_seg/check_missing_with_sam3.py`, report in `Reports/Meeting_2026-10-30/results/label_audit/dense_seg_v1_sam3/`): larvae that SAM 3 sees (score ≥ 0.5) but the label lacks are ≈ 27% of all larvae in `test` (12 of 20 images), 40% in `valid`, 23% in `fl` train and 9% in Silkynet; 72% of them touch the image border. Labels are not fixed yet. Treat precision on this data as pessimistic.
 - Not checked: near-duplicates between `fl` and `yolo_bbox` / the old splits, and the license of the Silkynet data (the repo code is GPL-3.0).
+
+### 2.8. `test` and `test_sam3_gt`: the two dense photos
+- `data/test/`: `image.png` (400×300) and `image copy.png` (700×465), real photos with many larvae on green leaves, **no labels**, outside the training domain. Every new model must be run on them (Limitation 2 of the project: photos with very many larvae).
+- `data/test_sam3_gt/test/`: **pseudo ground truth** made by `utils/sam3_label_data_test.py` (SAM 3 scan of the original photo: 5 text prompts, threshold 0.1, original + flip + four zoomed tiles, NMS; same rules as `apply_sam3_missing.py`): score ≥ 0.7 → one larva in `masks_inst` (class 3 = unknown disease, 2 px gap between larvae), 0.5–0.7 → `masks_ignore/`, below 0.5 → not labelled. Result: `image copy.png` **46** larvae (+ 4 ignore), `image.png` **29** (+ 1 ignore); `summary.md` lists the counts per score band. Same layout as the other per-larva sets (`images/`, `masks/`, `masks_inst/`, `masks_cls/`, `masks_ignore/`) plus `dets/` (raw detections) and `previews/`.
+- ⚠️ These labels are made by an AI tool and checked by nobody; larvae SAM 3 misses or scores < 0.5 stay unlabelled, so "extra" predictions are overestimated. Use them to compare models with each other, never as the true answer. There is no disease label, so only separation (`inst_f1`) is scored there.
 
 ---
 

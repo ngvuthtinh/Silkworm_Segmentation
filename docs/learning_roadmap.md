@@ -39,7 +39,7 @@ Khi bảo vệ, hội đồng sẽ hỏi theo đúng thứ tự này. Mỗi giai
 | 7 | Metric & đọc log | F | 1–2 ngày |
 | 8 | Nối vào việc cải tiến kiến trúc | B | liên tục |
 
-**Lộ trình rút gọn nếu chỉ còn 2 tuần (tới họp 13/11):** làm giai đoạn 1 → 3 ở mức "hiểu ý tưởng"
+**Lộ trình rút gọn nếu chỉ còn 2 tuần (tới họp 18/11):** làm giai đoạn 1 → 3 ở mức "hiểu ý tưởng"
 (mỗi giai đoạn 1–2 ngày), rồi dồn thời gian cho **5 và 6**. Hai giai đoạn này là phần khó bảo vệ nhất vì là đóng góp của bạn.
 
 ---
@@ -284,7 +284,7 @@ Khi bảo vệ, hội đồng sẽ hỏi theo đúng thứ tự này. Mỗi giai
 Đến đây bạn đủ nền để **tham gia quyết định** thay vì chỉ chạy lệnh. Mục tiêu cô đặt:
 *"model hiểu high level của con tằm — thấy cả con, không chỉ từng mảnh"*, giữ nguyên loss spatial embedding.
 
-Các câu hỏi bạn nên tự trả lời được trước họp 13/11 (đây là **câu hỏi nghiên cứu**, chưa phải kết luận):
+Các câu hỏi bạn nên tự trả lời được trước họp 18/11 (đây là **câu hỏi nghiên cứu**, chưa phải kết luận):
 1. Lỗi của baseline E3 nằm ở đâu: pixel của mảnh nhỏ không biết mình thuộc con nào (thiếu ngữ cảnh toàn cục), hay seed bị chia đôi, hay σ sai? → nhìn ảnh lỗi trước khi thiết kế.
 2. Receptive field hiệu dụng của VM-UNet 256² là bao nhiêu? Tầng 8×8 (mỗi token ~32 px) có đủ chứa một con và các mảnh bị che của nó không?
 3. Thứ tự quét 4 hướng trong SS2D có thiên vị gì với con nằm chéo / cong không?
@@ -322,7 +322,7 @@ Bạn có thể nhờ Claude giúp phần (b) và smoke test; bạn tự chạy 
 
 ---
 
-## 📅 Gợi ý lịch (14 ngày tới họp 13/11, ~3 giờ/ngày)
+## 📅 Gợi ý lịch (14 ngày tới họp 18/11, ~3 giờ/ngày)
 
 | Ngày | Việc |
 |---|---|
@@ -334,7 +334,7 @@ Bạn có thể nhờ Claude giúp phần (b) và smoke test; bạn tự chạy 
 | 11–13 | GĐ6: Neven 2019, `SpatialEmbeddingLoss`, vẽ offset/seed trên ảnh thật |
 | 14 | GĐ7 + luyện 6 câu hỏi bảo vệ; viết 5 câu hỏi nghiên cứu cho cô (GĐ8) |
 
-Sau 13/11: học GĐ8 song song với việc thử kiến trúc; học thêm theo nhu cầu.
+Sau 18/11: học GĐ8 song song với việc thử kiến trúc; học thêm theo nhu cầu.
 
 ---
 

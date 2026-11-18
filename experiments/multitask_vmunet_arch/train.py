@@ -12,7 +12,7 @@ Chạy thử (5 batch train + 3 batch val):
   python -m experiments.multitask_vmunet_arch.train --smoke-test --gpu 1 --arch branch
 Chạy thật (trong tmux), cùng data với baseline `spatialonly_mix`:
   python -m experiments.multitask_vmunet_arch.train --gpu 1 --arch branch --seed 42 --train-mix v3:1 dense_v2:8 \\
-      --out-dir Reports/Meeting_2026-11-13/checkpoints/multitask_vmunet_arch_branch
+      --out-dir Reports/Meeting_2026-11-18/checkpoints/multitask_vmunet_arch_branch
 """
 
 from __future__ import annotations
@@ -216,7 +216,7 @@ def main() -> None:
     p.add_argument("--data-root", type=str, default=None, help="Ghi đè thư mục data trong config (vd data/sam3_aug20k_v3); khi --resume phải truyền lại")
     p.add_argument("--train-mix", nargs="+", default=None, help="trộn data khi train, vd v3:1 dense_v2:8 (số sau dấu : là số lần lặp); khi --resume dùng lại mix cũ")
     p.add_argument("--lambda-spatial", type=float, default=None, help="Ghi đè λ_spatial (trọng số của nhánh spatial embeddings)")
-    p.add_argument("--out-dir", type=str, default=None, help="Thư mục chứa các run (vd Reports/Meeting_2026-11-13/checkpoints/multitask_vmunet_arch_branch); mặc định runs/multitask_vmunet_arch")
+    p.add_argument("--out-dir", type=str, default=None, help="Thư mục chứa các run (vd Reports/Meeting_2026-11-18/checkpoints/multitask_vmunet_arch_branch); mặc định runs/multitask_vmunet_arch")
     p.add_argument("--resume", type=str, default=None, help="Tiếp tục train: thư mục run hoặc đường dẫn last.pth")
     train(p.parse_args())
 

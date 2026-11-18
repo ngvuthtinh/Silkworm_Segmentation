@@ -12,9 +12,11 @@ Silkworm_Segmentation/
 ├── src/             ← [TIER 2] Shared modules (datasets, losses, metrics)
 ├── experiments/     ← [TIER 3] One folder per experiment
 ├── runs/            ← [TIER 4] Default output folder of old runs
-├── Reports/         ← [TIER 4] One folder per meeting: checkpoints/ (runs) + results/ (scores, images, summaries)
+├── Reports/         ← [TIER 4] One folder per meeting: checkpoints/ (runs) + results/ (scores, images, analyses)
 ├── data/            ← Datasets (see DATASET_STRUCTURE.md)
-└── utils/           ← Data generation scripts
+├── utils/           ← Data generation, SAM 3 tools, results export
+├── meetings/        ← Minutes of every advisor meeting (<date>.md): decisions and action items
+└── docs/            ← Learning notes (learning_roadmap.md)
 ```
 
 ---
@@ -25,11 +27,16 @@ Silkworm_Segmentation/
 
 ```text
 models/
-├── vmunet/      # VM-UNet / VMamba — only models/vmunet/models/vmunet/vmamba.py (VSSM) is used
-├── swin_unet/   # Swin-UNet network + config + pretrained checkpoint (+ legacy Silkworm scripts)
-├── sam3/        # SAM 3, used by utils/sam3_label_from_yolo.py, sam3_scan_dets.py, sam3_recheck.py
-└── silkynet/    # Legacy, no longer used
+├── vmunet/                    # VM-UNet / VMamba — only models/vmunet/models/vmunet/vmamba.py (VSSM) is used
+├── swin_unet/                 # Swin-UNet network + config + pretrained checkpoint (+ legacy Silkworm scripts)
+├── sam3/                      # SAM 3, used by utils/sam3_label_from_yolo.py, sam3_scan_dets.py, sam3_recheck.py
+├── silkynet/                  # Legacy, no longer used
+├── AdelaiDet/                 # SOLOv2 code, used only by experiments/solov2 (reference runs; not committed)
+├── SpatialEmbeddings/         # Neven 2019 reference code (not committed)
+└── instance-segmentation-pytorch/  # Discriminative-loss reference code (not committed)
 ```
+
+The three last folders are untracked reference copies; the code in `experiments/` does not import them except `AdelaiDet` through `experiments/solov2/adet_shim.py`.
 
 ---
 
@@ -37,11 +44,11 @@ models/
 
 ```text
 src/
-├── dataset_instance.py   # InstanceSilkwormDataset → (image, body, boundary, disease, inst)
+├── dataset_instance.py   # InstanceSilkwormDataset → (image, body, boundary, disease, inst, valid); MixedScaleCropDataset (v3 + dense photos)
 ├── dataset_multitask.py  # Legacy image-level dataset (MultitaskSilkwormDataset)
 ├── dataset.py            # Legacy single-task datasets
-├── losses.py             # InstanceMultiTaskLoss, SegLoss, DiceLoss, ClsLoss, SegFirstMultiTaskLoss
-└── metrics.py            # split_instances, match_instances, summarize_instance_counts (+ legacy)
+├── losses.py             # InstanceMultiTaskLoss, spatial-embedding and body+disease losses, SegLoss, DiceLoss, ClsLoss (legacy)
+└── metrics.py            # split_instances (watershed), cluster_spatial_embeddings, match_instances, summarize_instance_counts (+ legacy)
 ```
 
 | Scenario | Where |
@@ -63,49 +70,64 @@ except ImportError:
 
 ## TIER 3 — `experiments/`
 
+Every folder has `config.py`, `model.py`, `train.py`, `evaluate.py`, `inference.py`, `notes.md` and a `test_*.py` smoke test (the arch experiment adds `test_arch.py`).
+
 ```text
 experiments/
-├── multitask_vmunet/      # ⭐ Primary: per-larva segmentation + per-larva diagnosis
-│   ├── config.py         #   MultiTaskConfig dataclass (data, model, λ, thresholds)
-│   ├── model.py          #   MultiTaskVMUNet: VSSM backbone, 3 output channels (body, boundary, disease)
-│   ├── train.py          #   Training loop, per-epoch per-larva validation, CSV log, best/last checkpoints
-│   ├── evaluate.py       #   Per-larva evaluation on valid / test / test_real
-│   └── notes.md
+├── multitask_vmunet_spatialonly/  # ⭐ BASELINE (E3): VM-UNet + spatial embedding, no boundary channel, no watershed
+├── multitask_vmunet_arch/         # ⭐ Architecture variants of the baseline (--arch base | deep3 | branch | attn | x0skip); same loss, data, training
 │
-├── multitask_vmunet_v1/     # Legacy: binary mask + image-level disease head (forward hook on VSSM.layers[3])
-├── multitask_swinunet/   # Legacy (train.py only, reuses segfirst_swinunet model)
-├── segfirst_vmunet/      # Legacy staged baseline (data path no longer exists)
-└── segfirst_swinunet/    # Legacy staged baseline (data path no longer exists)
+├── multitask_vmunet/              # B1: body + boundary + disease, watershed (reproduces older reports)
+├── multitask_vmunet_disc/         # E1: B1 + discriminative-loss embedding (ablation)
+├── multitask_vmunet_spatialemb/   # E2: spatial embedding + boundary channel, with or without watershed (ablation)
+├── solov2/                        # SOLOv2 with R50 / Mamba / VM-UNet backbones (reference runs only; dropped on 30/10)
+│
+├── multitask_vmunet_v1/           # Legacy: binary mask + image-level disease head (forward hook on VSSM.layers[3])
+├── multitask_swinunet/            # Legacy (train.py only, reuses segfirst_swinunet model)
+├── segfirst_vmunet/               # Legacy staged baseline (data path no longer exists)
+└── segfirst_swinunet/             # Legacy staged baseline (data path no longer exists)
 ```
 
-### 🧠 Primary model (`multitask_vmunet/model.py`)
-One VSSM encoder–decoder outputs `[B, 3, H, W]` logits:
-1. **Body** — larva vs. background.
-2. **Boundary** — contour of each larva; cutting it out of the body separates touching larvae.
-3. **Disease** — Grasserie probability per pixel, trained only inside the body.
+Experiments are independent: a new one is a **copy** of the nearest folder (so code already used for a reported run is never touched), not a subclass of it. The exception is `multitask_vmunet_arch/model.py`, which subclasses `SpatialOnlyVMUNet` and overrides only `forward` to add or split blocks.
 
-`src/metrics.split_instances` turns these maps into one region per larva and one diagnosis per larva.
+### 🧠 Current model (`multitask_vmunet_spatialonly/model.py`)
+One VSSM encoder–decoder outputs `[B, 5 + n_sigma, H, W]` (7 maps with the default `n_sigma = 2`):
+1. **Body** — larva vs. background.
+2. **Disease** — Grasserie probability per pixel, trained only inside the body (skipped where the disease is unknown).
+3. **Offset (x, y)** — each pixel points to the centre of its larva.
+4. **σ** — how tight the cluster of that larva is (`n_sigma` maps).
+5. **Seed** — how close the pixel is to its larva's centre (where clustering starts).
+
+`src/metrics.cluster_spatial_embeddings` gathers pixels around seeds into one region per larva; the mean disease probability over a region is that larva's diagnosis. The older B1 model has three maps (body, boundary, disease) and is split with `split_instances` (watershed).
 
 ---
 
 ## TIER 4 — `Reports/` (and `runs/`)
 
-Checkpoints and results live together, one folder per meeting (the date of the meeting where the work is presented). The run folder name is the same in `checkpoints/` and in `results/`, so every score traces back to a run:
+Checkpoints and results live together, one folder per meeting (the date of the meeting where the work is presented; work done between two meetings goes into the later one). From meeting 30/10 on there is **one folder per model family** (`vmunet/`, `solov2/`), not per model:
 
 ```text
 Reports/Meeting_<date>/
-├── checkpoints/multitask_vmunet/<YYYY-MM-DD_HH-MM-SS>/   # pass --out-dir to train.py
-│   ├── config.yaml              # snapshot of MultiTaskConfig (includes data_root)
-│   ├── checkpoints/best.pth     # best validation e2e_f1
+├── meeting_preparation.md      # Vietnamese report for that meeting (what was done, results, questions); PLAN.md, research_notes/, slides_assets/ as needed
+├── checkpoints/<experiment>/<YYYY-MM-DD_HH-MM-SS>/   # pass --out-dir to train.py
+│   ├── config.yaml             # snapshot of the config (includes data_root)
+│   ├── checkpoints/best.pth    # best validation e2e_f1
 │   ├── checkpoints/last.pth
-│   └── logs/train_log.csv       # losses + body_dice, inst_f1, cls_acc_matched, e2e_f1, grasserie_recall
+│   └── logs/train_log.csv      # losses + body_dice, inst_f1, cls_acc_matched, e2e_f1, grasserie_recall
 └── results/
-    ├── README.md                # run → meaning → where its results are
-    ├── <same run name>/eval_data_<data>/   # scores + images of that run, on that data
-    └── sam3_check/ ...          # analyses not tied to one run
+    ├── README.md               # folder → model → run
+    ├── <family>/               # vmunet/ or solov2/
+    │   ├── scores/<model>/     #   eval_<split>.txt + run.yaml (run, data, threshold) [+ seed_thr_selection.md]
+    │   ├── images/             #   18 standard test images, one picture = every model of the family
+    │   ├── images_dense/       #   labelled dense photos (dense_seg_v2:test)
+    │   ├── data_test_photos/   #   the 2 photos of data/test (+ counts.md)
+    │   └── analysis/           #   studies of one family (diagnosis, ablations, ...) with the scripts that made them
+    └── comparison/             # all models together (mix_models/) + source/ (scripts)
 ```
 
-Without `--out-dir`, `train.py` still writes to `runs/multitask_vmunet/<timestamp>/` (same inside layout). `runs/` also holds the older experiments (`segfirst_*`, `joint_*`, ...). `Reports/` is in `.gitignore`; keep scores in `results/` and in `experiments/<exp>/notes.md`.
+Older meetings (before 30/10) use `results/<run>/eval_data_<data>/`; `utils/export_results_xlsx.py` reads every layout. Without `--out-dir`, `train.py` writes to `runs/<experiment>/<timestamp>/` (same inside layout). `Reports/` and `runs/` are in `.gitignore`: keep the scores in `results/`, in `Reports/experiment_results.xlsx` and in `experiments/<exp>/notes.md`.
+
+`meetings/<date>.md` (the advisor's decisions) is committed; it is the source of truth for what to work on next.
 
 ---
 
@@ -113,19 +135,22 @@ Without `--out-dir`, `train.py` still writes to `runs/multitask_vmunet/<timestam
 
 | Task | File |
 |---|---|
-| Learning rate, batch size, epochs, λ, thresholds | `experiments/multitask_vmunet/config.py` |
-| Model outputs / backbone wrapper | `experiments/multitask_vmunet/model.py` |
-| How boundaries are built from instance maps | `src/dataset_instance.py` |
-| Loss | `src/losses.py` (`InstanceMultiTaskLoss`) |
-| Splitting larvae / per-larva metrics | `src/metrics.py` |
-| Generate or regenerate data | `utils/build_sam3_seg_v2/` (mask fix + dataset build), `utils/augment_mixed_10k.py` |
-| Inspect a run | `Reports/Meeting_<date>/checkpoints/<exp>/<timestamp>/` and `.../results/<timestamp>/` |
+| Learning rate, batch size, epochs, loss weights, thresholds of a model | `experiments/<exp>/config.py` |
+| Try an architecture change | `experiments/multitask_vmunet_arch/model.py` (new class + entry in `build_model`) and `config.py` (`ARCHS`) |
+| Model outputs / backbone wrapper | `experiments/<exp>/model.py` |
+| How targets are built from instance maps | `src/dataset_instance.py` |
+| Loss | `src/losses.py` |
+| Clustering larvae from the maps / per-larva metrics | `src/metrics.py` |
+| Generate or regenerate data | `utils/build_sam3_seg_v2/` (mask fix + dataset build), `utils/build_dense_seg/`, `utils/augment_mixed_10k.py` |
+| Update the results table | `python utils/export_results_xlsx.py` → `Reports/experiment_results.xlsx` |
+| Inspect a run | `Reports/Meeting_<date>/checkpoints/<experiment>/<timestamp>/` and `.../results/<family>/scores/<model>/` |
+| What the advisor decided | newest `meetings/<date>.md` |
 
 ---
 
 ## 🚫 Critical Rules
 
 - ❌ Never edit code inside `models/`.
-- ❌ Never duplicate shared logic (datasets, losses, metrics) inside experiments.
+- ❌ Never duplicate shared logic (datasets, losses, metrics) inside experiments, except by the copy-an-experiment pattern above.
 - ❌ Never write checkpoints or generated images into `experiments/` or `src/`.
 - ❌ Never commit `runs/`, `data/` or `Reports/` (enforced by `.gitignore`).
