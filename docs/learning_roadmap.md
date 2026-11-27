@@ -146,7 +146,7 @@ Khi bảo vệ, hội đồng sẽ hỏi theo đúng thứ tự này. Mỗi giai
 ### Khái niệm phải nắm
 - **Self-attention**: mỗi vị trí nhìn *tất cả* vị trí khác và quyết định chú ý vào đâu (Query, Key, Value).
 - Ưu: receptive field **toàn cục ngay từ lớp đầu**. Nhược: chi phí **O(N²)** theo số token — ảnh lớn thì rất đắt.
-- Vision Transformer (ViT): cắt ảnh thành patch, mỗi patch là một token. **Swin Transformer**: attention trong cửa sổ cục bộ để giảm chi phí (dự án có `swin_unet` làm tham chiếu cũ).
+- Vision Transformer (ViT): cắt ảnh thành patch, mỗi patch là một token. **Swin Transformer**: attention trong cửa sổ cục bộ để giảm chi phí (dự án từng có `swin_unet` làm tham chiếu cũ, đã xoá ngày 27/11/2026).
 - Positional encoding: vì attention không biết thứ tự/vị trí.
 
 ### Học từ đâu
@@ -292,7 +292,7 @@ Các câu hỏi bạn nên tự trả lời được trước họp 18/11 (đây
 5. Số `depths`, kích thước ảnh vào (256² vs lớn hơn), `d_state` có ảnh hưởng gì tới khả năng thấy "cả con"?
 
 Mỗi ý tưởng muốn thử: (a) viết giả thuyết 1 câu, (b) đổi **một** thứ trong `experiments/<tên>/model.py` (không sửa `models/`), (c) train, (d) ghi vào `Reports/experiment_results.xlsx` đúng quy trình trong CLAUDE.md.
-Bạn có thể nhờ Claude giúp phần (b) và smoke test; bạn tự chạy train đầy đủ trong tmux.
+Bạn có thể nhờ Claude giúp phần (b) và smoke test; bạn tự gửi train đầy đủ bằng `sbatch` (`utils/slurm/submit.sh`, quy định ở CLAUDE.md §3.0; server trường không cho train bằng tmux/trực tiếp trên Gateway).
 
 ---
 

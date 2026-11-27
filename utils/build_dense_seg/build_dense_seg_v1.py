@@ -3,8 +3,8 @@
 Dựng data/dense_seg_v1: ảnh NHIỀU TẰM trong một khung hình, mask TỪNG CON, KHÔNG có nhãn bệnh.
 
 Nguồn (đã có polygon từng con):
-  data/legacy/fl.v2i.coco/{train,valid}  Roboflow "fl" (asiak), CC BY 4.0, polygon COCO; mỗi ảnh gốc có 3 bản augment
-  data/legacy/silkynet_seg/20221127   Silkynet, labelme, 1280×720, ~16 con/ảnh; 69 khung hình của CÙNG MỘT cảnh
+  data/raw/dense_photos_fl_coco/{train,valid}  Roboflow "fl" (asiak), CC BY 4.0, polygon COCO; mỗi ảnh gốc có 3 bản augment
+  data/raw/silkynet/labelme_frames   Silkynet, labelme, 1280×720, ~16 con/ảnh; 69 khung hình của CÙNG MỘT cảnh
 
 Đầu ra cùng định dạng với sam3_aug20k_v3 (xem DATASET_STRUCTURE.md) để InstanceSilkwormDataset đọc được:
   <split>/images/<stem>.jpg   kích thước gốc (không resize: sau này có thể cắt ô nhỏ)
@@ -36,8 +36,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-COCO_ROOT = Path("data/legacy/fl.v2i.coco")
-SILKY_ROOT = Path("data/legacy/silkynet_seg/20221127")
+COCO_ROOT = Path("data/raw/dense_photos_fl_coco")
+SILKY_ROOT = Path("data/raw/silkynet/labelme_frames")
 CLS_UNKNOWN = 3
 DENSE_MIN = 10                       # một cảnh có >= ngần này con thì coi là "dày đặc" (dùng để chia đều valid/test)
 NCC_THR, COS_PRE = 0.95, 0.90        # cùng ngưỡng với utils/build_sam3_seg_v2/group_scenes.py (chỉ dùng tín hiệu pixel, không SIFT)

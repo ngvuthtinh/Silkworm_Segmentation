@@ -14,7 +14,7 @@ except ImportError:
     tqdm = lambda x, **k: x
 for sp in ["valid", "test", "train"]:
     d = out_root / sp; d.mkdir(parents=True, exist_ok=True)
-    ims = sorted(Path(f"data/yolo_bbox/{sp}/images").glob("*.jpg"))
+    ims = sorted(Path(f"data/raw/silkworm_yolo_bbox/{sp}/images").glob("*.jpg"))
     for p in tqdm(ims, desc=sp, mininterval=30):
         dst = d / f"{p.stem}.npz"
         if dst.exists():

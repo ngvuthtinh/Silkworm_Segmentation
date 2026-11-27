@@ -122,7 +122,7 @@ class InstanceSilkwormDataset(Dataset):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Trộn nhiều bộ data + scale jitter + cắt cửa sổ (dùng khi train cùng lúc v3 và ảnh dày dense_seg_v2 / silkworm_v2i_multi)
+# Trộn nhiều bộ data + scale jitter + cắt cửa sổ (dùng khi train cùng lúc v3 và ảnh dày dense_seg_v2)
 # ---------------------------------------------------------------------------------------------------------------------
 
 # tên → (thư mục, khoảng tỉ lệ co ảnh so với kích thước GỐC). v3 (640²) co về 256² = 0.4: giữ nguyên cách đọc cũ.
@@ -130,7 +130,6 @@ class InstanceSilkwormDataset(Dataset):
 MIX_SOURCES = {
     "v3": ("data/sam3_aug20k_v3", (0.4, 0.4)),
     "dense_v2": ("data/dense_seg_v2", (0.5, 1.0)),
-    "v2i_multi": ("data/legacy/silkworm_v2i_multi", (0.4, 0.8)),
 }
 
 

@@ -45,11 +45,11 @@ Overfit check (2026-10-28, 400 it on 64 train images, scored on 8 of them): all 
 ## Run
 ```bash
 python -m experiments.solov2.test_solov2                                     # unit checks (GPU)
-python -m experiments.solov2.train --variant mamba --smoke-test --gpu 1     # 20 it, 2 img/batch, 8 valid images
-# full runs (tmux), one per variant:
-python -m experiments.solov2.train --variant r50    --gpu 1 --out-dir Reports/Meeting_<date>/checkpoints/solov2_r50
-python -m experiments.solov2.train --variant mamba  --gpu 1 --out-dir Reports/Meeting_<date>/checkpoints/solov2_mamba
-python -m experiments.solov2.train --variant vmunet --gpu 1 --out-dir Reports/Meeting_<date>/checkpoints/solov2_vmunet
+python -m experiments.solov2.train --variant mamba --smoke-test --gpu 0     # 20 it, 2 img/batch, 8 valid images
+# full runs, one `sbatch` job per variant (see utils/launch_mix_runs.sh and CLAUDE.md §3.0; one shared GPU, so they run one after another):
+python -m experiments.solov2.train --variant r50    --gpu 0 --out-dir Reports/Meeting_<date>/checkpoints/solov2_r50
+python -m experiments.solov2.train --variant mamba  --gpu 0 --out-dir Reports/Meeting_<date>/checkpoints/solov2_mamba
+python -m experiments.solov2.train --variant vmunet --gpu 0 --out-dir Reports/Meeting_<date>/checkpoints/solov2_vmunet
 # resume: ... --resume <run dir>      shorter run: --max-iter 40000      add the dense photos: --train-sets v3:train dense_v2:train
 # choose the score threshold on valid, then test once:
 python -m experiments.solov2.evaluate --checkpoint <run>/best.pth --split v3:valid --score-thrs 0.2 0.3 0.4 0.5

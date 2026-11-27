@@ -25,13 +25,13 @@ Limitation L1: a larva hidden by a leaf into several disjoint pieces is **one id
 ## Run
 ```bash
 python -m experiments.multitask_vmunet_disc.test_embedding                    # unit checks, no GPU
-python -m experiments.multitask_vmunet_disc.train --smoke-test --gpu 1        # 5 train + 3 val batches
-python -m experiments.multitask_vmunet_disc.train --gpu 1 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_disc
+python -m experiments.multitask_vmunet_disc.train --smoke-test --gpu 0        # 5 train + 3 val batches (inside srun/sbatch, CLAUDE.md §3.0)
+python -m experiments.multitask_vmunet_disc.train --gpu 0 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_disc
 python -m experiments.multitask_vmunet_disc.evaluate --checkpoint <run>/checkpoints/best.pth --split valid --merge-thr 1.2
 python -m experiments.multitask_vmunet_disc.evaluate --checkpoint <run>/checkpoints/best.pth --split test
 python -m experiments.multitask_vmunet_disc.evaluate --checkpoint <run>/checkpoints/best.pth --split test_real
 ```
-Run in `tmux`; `--resume <run dir>` works (the embedding size and δ are restored from the run's `config.yaml`). Evaluation reads `n_embed`, `delta_*` and `merge_thr` from the run's `config.yaml` automatically.
+Submit with `sbatch` (`MODULE=experiments.multitask_vmunet_disc.train utils/slurm/submit.sh`, see CLAUDE.md §3.0; the original run used `tmux` on the old server); `--resume <run dir>` works (the embedding size and δ are restored from the run's `config.yaml`). Evaluation reads `n_embed`, `delta_*` and `merge_thr` from the run's `config.yaml` automatically.
 
 ## Reading `train_log.csv` (new columns)
 | Column | Meaning |

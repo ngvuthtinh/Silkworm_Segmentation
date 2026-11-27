@@ -41,8 +41,8 @@ The repo is **CC BY-NC 4.0** (research and personal use only, attribution requir
 ## Run
 ```bash
 python -m experiments.multitask_vmunet_spatialemb.test_spatialemb                 # unit checks, no GPU
-python -m experiments.multitask_vmunet_spatialemb.train --smoke-test --gpu 1      # 5 train + 3 val batches
-python -m experiments.multitask_vmunet_spatialemb.train --gpu 1 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_spatialemb
+python -m experiments.multitask_vmunet_spatialemb.train --smoke-test --gpu 0      # 5 train + 3 val batches (inside srun/sbatch, CLAUDE.md §3.0)
+python -m experiments.multitask_vmunet_spatialemb.train --gpu 0 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_spatialemb
 # choose seed_thr on valid ONLY, then test once:
 python -m experiments.multitask_vmunet_spatialemb.evaluate --checkpoint <run>/checkpoints/best.pth --split valid --seed-thr 0.4
 python -m experiments.multitask_vmunet_spatialemb.evaluate --checkpoint <run>/checkpoints/best.pth --split test
@@ -50,9 +50,9 @@ python -m experiments.multitask_vmunet_spatialemb.evaluate --checkpoint <run>/ch
 # pictures, one colour per larva (matched predictions use the colour of their ground-truth larva):
 python -m experiments.multitask_vmunet_spatialemb.inference --checkpoint <run>/checkpoints/best.pth --split test --num 12 --output-dir <dir> --gpu 0
 # all five ways side by side (B1 / disc / spatial, incl. leaf-split larvae by number of pieces):
-PYTHONPATH=. python Reports/Meeting_2026-10-30/results/comparison/source/compare.py --spatial-ckpt <run>/checkpoints/best.pth --splits test test_real --gpu 1
+PYTHONPATH=. python Reports/Meeting_2026-10-30/results/comparison/source/compare.py --spatial-ckpt <run>/checkpoints/best.pth --splits test test_real --gpu 0
 ```
-Run training in `tmux`. Time: the `disc` run took ≈ 5.5 h for 40 epochs on the shared GPUs; measured per-step cost here is ≈ 25 % higher (loss 37 ms + larger backward) and validation adds a clustering step, so expect roughly **7–8 h** with the same sharing (not measured end to end).
+Submit training with `sbatch` (`MODULE=experiments.multitask_vmunet_spatialemb.train bash utils/slurm/submit.sh`, CLAUDE.md §3.0); the first run used `tmux` on the old server. Time: the `disc` run took ≈ 5.5 h for 40 epochs on the shared GPUs; measured per-step cost here is ≈ 25 % higher (loss 37 ms + larger backward) and validation adds a clustering step, so expect roughly **7–8 h** with the same sharing (not measured end to end).
 
 ## Reading `train_log.csv` (new columns)
 | Column | Meaning |

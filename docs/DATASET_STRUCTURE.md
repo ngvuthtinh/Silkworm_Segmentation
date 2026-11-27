@@ -11,30 +11,19 @@ Folder names are short and lowercase. The suffix tells you the content: `_bbox` 
 ```text
 data/
 ├── sam3_aug20k_v3/     # ⭐ Per-larva dataset used for training and testing (train / valid / test / valid_real / test_real)
-├── dense_seg_v2/       # ⭐ Dense multi-larva photos, per-larva masks, NO disease label: dense_seg_v1 + larvae added by a SAM 3 scan (see §2.7)
-├── test/               # 2 dense real photos (no labels) outside the training domain, for qualitative checks (see §2.8)
-├── test_sam3_gt/       # SAM 3 pseudo-labels of those 2 photos, for comparing models with each other (see §2.8)
-└── legacy/             # Older data, kept to reproduce earlier results (see §2.6)
-    ├── yolo_bbox/      #   Raw data: images + YOLO boxes + disease class (Roboflow export, original split; see §2.1)
-    ├── dense_seg_v1/   #   Dense photos, original polygons only (before the SAM 3 completion), see §2.7
-    ├── sam3_seg_v2/    #   Source masks before the SAM 3 rescan (input of the v3 fix)
-    ├── sam3_seg_v3/    #   ⭐ Source masks after the SAM 3 rescan (input of sam3_aug20k_v3)
-    ├── sam3_scan/      #   Raw SAM 3 rescan detections (dets/<stem>.npz), input of fix_seg_v3.py
-    ├── sam3_aug20k/    #   Per-larva set built from sam3_seg_v2 (masks not yet fixed)
-    ├── sam3_aug20k_v1/ #   Leaky split (approximate rebuild)
-    ├── sam3_seg/       #   SAM 3 masks v1 (approximate rebuild)
-    ├── mixed_10k/      #   Image-level set with Silkynet (approximate rebuild)
-    ├── silkynet_seg/   #   Silkynet images, no longer used as image-level data; its polygons feed dense_seg_v1
-    ├── fl.v2i.coco/    #   Raw Roboflow "fl" (asiak, CC BY 4.0), COCO polygons: source of dense_seg_v1 (read-only)
-    ├── silkworm.v2i.yolov8/ # Raw Roboflow "silkworm" (sicau-wjypc, CC BY 4.0): YOLO boxes + heathly/sick, mosaic-augmented; masked by SAM 3 (text prompt `silkworm`, no box prompt) into data/legacy/sam3_seg_silkworm_v2i on 2026-10-28: 2,337 of 2,412 images got masks, 94% of the boxes got a mask; pale/white larvae are often missed; classes are `heathly`=0 / `sick`=1 (reverse of the repo convention, and `sick` is not necessarily Grasserie)
-    ├── sam3_seg_silkworm_v2i/ #   SAM 3 masks of the Roboflow "silkworm" set above (not used by any reported run)
-    ├── silkworm_v2i_multi/   #   Its images with ≥ 5 larvae, per-larva masks (utils/build_v2i_multi); option `v2i_multi` of MIX_SOURCES, never used in a reported run
-    └── sam3_scan_v2i/        #   SAM 3 scan working folder for that set (`_input`, `p1`); not used by any run
+├── dense_seg_v2/       # ⭐ Dense multi-larva photos, per-larva masks, NO disease label (original polygons + larvae added by a SAM 3 scan, see §2.7)
+├── sam3_seg_v3/        # ⭐ Source masks: SAM 3 masks of the silkworm_yolo_bbox images after the rescan fix (input of sam3_aug20k_v3)
+├── test/               # 2 dense real photos (no labels) outside the training domain, for qualitative checks (see §2.8); `test/sam3_gt/` = their SAM 3 pseudo-labels, for comparing models with each other
+└── raw/                # Original downloaded data, read-only (never mixed or edited)
+    ├── silkworm_yolo_bbox/    # Roboflow export: images + YOLO boxes + disease class (original split; see §2.1). Was `yolo_bbox`
+    ├── dense_photos_fl_coco/  # Roboflow "fl" (asiak, CC BY 4.0), COCO polygons: source of dense_seg_v2. Was `fl.v2i.coco`
+    ├── silkworm_extra_yolo/   # Roboflow "silkworm" (sicau-wjypc, CC BY 4.0): YOLO boxes + heathly/sick, mosaic-augmented; not used by any reported run. Was `silkworm.v2i.yolov8`
+    └── silkynet/              # Silkynet: `labelme_frames/` (was `20221127`, 68 jpg + 69 labelme json, 1280x720; source of the dense photos), `release_train/` and `release_test/` (was `larvaTrain` / `larvaTest`, original release)
 ```
 
-Lineage: `yolo_bbox` → SAM 3 (+ repair, scene split, ignore regions) → `sam3_seg_v2` → SAM 3 rescan + mask fix → `sam3_seg_v3` → augment → `sam3_aug20k_v3`
+Lineage: `raw/silkworm_yolo_bbox` → SAM 3 (+ repair, scene split, ignore regions) → `sam3_seg_v2` → SAM 3 rescan + mask fix → `sam3_seg_v3` → augment → `sam3_aug20k_v3`. `raw/dense_photos_fl_coco` + `raw/silkynet/labelme_frames` → `dense_seg_v1` → SAM 3 scan → `dense_seg_v2`. (`sam3_seg_v2`, `sam3_scan*` and `dense_seg_v1` are intermediate folders deleted on 2026-11-27, see the note below.)
 
-> 📦 Moved to `data/legacy/` (2026-10-15 and later): `yolo_bbox`, `sam3_aug20k`, `silkynet_seg`, `sam3_scan`, `sam3_seg_v2`, `sam3_seg_v3`, `dense_seg_v1`. The scripts that rebuild data (`fix_seg_v3.py`, `sam3_scan_dets.py`, `build_aug20k_v3.sh`, `build_v2.py`, `group_scenes.py`, `detect_all.py`, `augment_mixed_10k.py`) still hard-code `data/yolo_bbox`, `data/sam3_seg_v2`, `data/sam3_scan`, `data/sam3_seg_v3`: move the folders back, or edit the paths, before rerunning them. Training and evaluation only read `data/sam3_aug20k_v3` and `data/dense_seg_v2`.
+> 🧹 **Cleanup 2026-11-27** (GPU server guide: delete unused data). Deleted because they are mixes or intermediate products, rebuildable only in part: `legacy/sam3_aug20k_v1`, `sam3_aug20k`, `mixed_10k`, `sam3_seg` (v1), `sam3_seg_v2`, `sam3_scan`, `sam3_scan_dense`, `sam3_scan_v2i`, `sam3_seg_silkworm_v2i`, `silkworm_v2i_multi`, `dense_seg_v1`, `silkynet_seg/output20221127`, and the fix logs `sam3_aug20k_v3_before_fix` / `_removed`. Kept: the original data (`raw/`), `sam3_seg_v3`, `sam3_aug20k_v3`, `dense_seg_v2`. The `legacy/` folder no longer exists. **Consequence:** the scripts that rebuild data from the deleted folders (`fix_seg_v3.py`, `build_v2.py`, `apply_sam3_missing.py`, `check_missing_with_sam3.py`, `build_v2i_multi.py`, `augment_mixed_10k.py` with Silkynet, `src/dataset.py`) cannot run until their inputs are recreated, and the old runs `2026-10-03_23-12-56` (on `sam3_aug20k_v1`) and `2026-10-14_00-01-58` (on `sam3_aug20k`) cannot be re-scored; their saved scores in `Reports/` stay valid. Folder renames: `yolo_bbox` → `raw/silkworm_yolo_bbox`, `fl.v2i.coco` → `raw/dense_photos_fl_coco`, `silkworm.v2i.yolov8` → `raw/silkworm_extra_yolo`, `silkynet_seg` → `raw/silkynet`.
 
 ---
 
@@ -42,17 +31,17 @@ Lineage: `yolo_bbox` → SAM 3 (+ repair, scene split, ignore regions) → `sam3
 
 Class mapping used everywhere: **`0` = Grasserie (diseased), `1` = Healthy**. The class comes from the filename prefix (`Grasserie*` / `Healthy*`). Every YOLO label line agrees with it (checked on all 8,975 images). The disease labels have not been checked by an expert.
 
-### 2.1. `yolo_bbox` (now `data/legacy/yolo_bbox`): raw YOLO dataset
+### 2.1. `raw/silkworm_yolo_bbox` (was `yolo_bbox`): raw YOLO dataset
 - 8,975 images at 640×640. Original Roboflow split: train 7,978, valid 499, test 498.
 - Roboflow made 2 copies of every train image, differing only by a random exposure change (±22%). No flips or rotations were applied.
 - ⚠️ **The original split leaks.** The photos come in long sessions: many shots of the same larva on the same leaf, sometimes more than 70. The dataset has 8,975 images but only **~1,135 distinct scenes**, and Roboflow split them image by image. SIFT matching found a same-scene image in train for **~80% of valid and test images**. Do not use this split for evaluation.
 - About 12–14% of images contain larvae that were never boxed, mostly at the image border or behind the main larva. 9 boxes are degenerate (a few pixels wide, mis-clicks).
 
-### 2.2. `sam3_seg`: SAM 3 pseudo-masks v1
+### 2.2. `sam3_seg`: SAM 3 pseudo-masks v1 *(deleted 2026-11-27)*
 - Same stems as `yolo_bbox`, holding `masks/`, `boundaries/`, `labels/` (no images).
 - ⚠️ About 3.2% of masks are broken: speckled noise, an empty box, or a fully filled box. **Root cause:** `sam3.1_multiplex.pt` has **no weights for SAM 3's interactive (box-prompt) predictor**. Whenever the text prompt did not match a box, the script fell back to box prompting, and that branch ran with random weights. Use `--no-box-fallback` (see §4).
 
-### 2.3. `sam3_seg_v2`: clean source ⭐
+### 2.3. `sam3_seg_v2`: clean source *(deleted 2026-11-27; `sam3_seg_v3` is derived from it)*
 Built by [`utils/build_sam3_seg_v2/`](utils/build_sam3_seg_v2/README.md):
 
 | Fix | Result |
@@ -125,22 +114,22 @@ Caveats:
 - Masks are SAM 3 pseudo-masks and classes come from file names; nothing was checked by an expert. Scores measure agreement with these labels.
 - The data has only ~587 distinct real scenes in train; composing more images does not add scene diversity. Photos unlike the training photos (small, dense larvae on leaves) are not handled (see `Reports/Meeting_2026-10-17/results/limitations_summary.md`).
 
-### 2.6. Legacy sets (`data/legacy/`)
-- `sam3_seg_v2`: source masks before the rescan; see §2.3. `sam3_scan`: raw rescan detections used by `fix_seg_v3.py`.
+### 2.6. Deleted legacy sets (2026-11-27)
+The sets below no longer exist; they are kept here only so that old reports stay understandable.
 - `sam3_aug20k`: per-larva set built from `sam3_seg_v2` (clean scene split, masks not yet fixed; larvae/image 2.87 counted pieces). Models trained on it: `2026-10-14_00-01-58`.
-- `sam3_aug20k_v1`: the first per-larva set, built from `sam3_seg` with the leaky Roboflow split and heavy noise (`GaussNoise` default std of 20–44%). Run `2026-10-03_23-12-56` used it, so its scores are optimistic. `sam3_seg`, `sam3_aug20k_v1` and `mixed_10k` are approximate rebuilds of folders deleted on 2026-10-12.
+- `sam3_aug20k_v1`: the first per-larva set, built from `sam3_seg` with the leaky Roboflow split and heavy noise (`GaussNoise` default std of 20–44%). Run `2026-10-03_23-12-56` used it, so its scores are optimistic.
 - `mixed_10k`: image-level set. Silkynet masks are empty (value 75 thresholded at 127), Silkynet larvae carry a forced `Healthy` label, 31% of images mix both classes under one label, and the test set leaks.
-- `silkynet_seg`: masks use the value 75 instead of 255.
+- `silkynet_seg/output20221127`: labelme export of Silkynet (masks use the value 75 instead of 255).
 
 ### 2.7. `dense_seg_v1` / `dense_seg_v2`: dense photos, per-larva masks, no disease label
-**`data/dense_seg_v2` is the version to use** (2026-10-28): `data/legacy/dense_seg_v1` plus every larva a SAM 3 scan of all 623 images found and the label lacked (score ≥ 0.7 → added to `masks_inst` as a new larva with a 2 px gap; 0.5–0.7 → `masks_ignore`; `utils/build_dense_seg/apply_sam3_missing.py`, detections in `data/legacy/sam3_scan_dense/all/dets/`). Larvae: train 8,788 → 11,097, valid 554 → 906, test 241 → 323; 420 of 623 images changed. `previews/` shows Ảnh gốc | v1 | v2 for the same 24 images as v1's previews. Still unlabelled: larvae SAM 3 scores below 0.5 (≈ 200 regions between 0.3 and 0.5). Splits and classes are the same as v1.
+**`data/dense_seg_v2` is the version to use** (2026-10-28): `dense_seg_v1` (deleted 2026-11-27) plus every larva a SAM 3 scan of all 623 images found and the label lacked (score ≥ 0.7 → added to `masks_inst` as a new larva with a 2 px gap; 0.5–0.7 → `masks_ignore`; `utils/build_dense_seg/apply_sam3_missing.py`, detections were in `sam3_scan_dense/all/dets/`, deleted 2026-11-27). Larvae: train 8,788 → 11,097, valid 554 → 906, test 241 → 323; 420 of 623 images changed. `previews/` shows Ảnh gốc | v1 | v2 for the same 24 images as v1's previews. Still unlabelled: larvae SAM 3 scores below 0.5 (≈ 200 regions between 0.3 and 0.5). Splits and classes are the same as v1.
 
 Built by `utils/build_dense_seg/build_dense_seg_v1.py` for Limitation 2 (photos with very many larvae). Same layout as `sam3_aug20k_v3` (`images/`, `masks/`, `masks_inst/`, `masks_cls/`, `masks_ignore/`), plus `manifest.json`, `README.md`, `previews/`.
 
 | Source | Content | Images | Larvae |
 |---|---|---|---|
-| `data/legacy/fl.v2i.coco` (Roboflow "fl", asiak, CC BY 4.0) | COCO polygons per larva; 272 source photos, each with 3 Roboflow augmented copies (file names end in `_jpg`, `_jpeg` or `_png`); 123 photos have ≥ 10 larvae, 63 have ≥ 20 | 494 train + 40 valid + 20 test | ≈ 7,600 |
-| `data/legacy/silkynet_seg/20221127` (Silkynet, labelme) | 1280×720, ≈ 16 larvae per image, **69 frames of one single scene** → all in `train` | 69 train | 1,129 |
+| `data/raw/dense_photos_fl_coco` (Roboflow "fl", asiak, CC BY 4.0) | COCO polygons per larva; 272 source photos, each with 3 Roboflow augmented copies (file names end in `_jpg`, `_jpeg` or `_png`); 123 photos have ≥ 10 larvae, 63 have ≥ 20 | 494 train + 40 valid + 20 test | ≈ 7,600 |
+| `data/raw/silkynet/labelme_frames` (Silkynet, labelme) | 1280×720, ≈ 16 larvae per image, **69 frames of one single scene** → all in `train` | 69 train | 1,129 |
 
 - **`masks_cls = 3` = larva with unknown disease** (`src.dataset_instance.CLS_UNKNOWN`). The dataset returns `disease = -1` there; `InstanceMultiTaskLoss` and `BodyDiseaseLoss` skip those pixels, and `match_instances` never counts a diagnosis on an unknown larva as wrong, so **on this data `e2e_f1` equals `inst_f1`**. Existing data never contains class 3, so earlier scores are unchanged. Without these three changes class 3 would be read as Healthy; do not feed this folder to code that lacks them.
 - Overlapping polygons: the larger one is drawn first, the smaller on top. Larvae whose visible area is < 100/256² of the image (≈ 625 px at 640²) are removed from the label and put in `masks_ignore/`.
@@ -148,9 +137,9 @@ Built by `utils/build_dense_seg/build_dense_seg_v1.py` for Limitation 2 (photos 
 - ⚠️ **Labels are partial.** In dense photos several visible larvae have no polygon (seen in `fl_219` of the test split), and they are *not* in `masks_ignore/`, so training reads them as background. SAM 3 scan (2026-10-28, `utils/build_dense_seg/check_missing_with_sam3.py`, report in `Reports/Meeting_2026-10-30/results/label_audit/dense_seg_v1_sam3/`): larvae that SAM 3 sees (score ≥ 0.5) but the label lacks are ≈ 27% of all larvae in `test` (12 of 20 images), 40% in `valid`, 23% in `fl` train and 9% in Silkynet; 72% of them touch the image border. Labels are not fixed yet. Treat precision on this data as pessimistic.
 - Not checked: near-duplicates between `fl` and `yolo_bbox` / the old splits, and the license of the Silkynet data (the repo code is GPL-3.0).
 
-### 2.8. `test` and `test_sam3_gt`: the two dense photos
+### 2.8. `test` and `test/sam3_gt`: the two dense photos
 - `data/test/`: `image.png` (400×300) and `image copy.png` (700×465), real photos with many larvae on green leaves, **no labels**, outside the training domain. Every new model must be run on them (Limitation 2 of the project: photos with very many larvae).
-- `data/test_sam3_gt/test/`: **pseudo ground truth** made by `utils/sam3_label_data_test.py` (SAM 3 scan of the original photo: 5 text prompts, threshold 0.1, original + flip + four zoomed tiles, NMS; same rules as `apply_sam3_missing.py`): score ≥ 0.7 → one larva in `masks_inst` (class 3 = unknown disease, 2 px gap between larvae), 0.5–0.7 → `masks_ignore/`, below 0.5 → not labelled. Result: `image copy.png` **46** larvae (+ 4 ignore), `image.png` **29** (+ 1 ignore); `summary.md` lists the counts per score band. Same layout as the other per-larva sets (`images/`, `masks/`, `masks_inst/`, `masks_cls/`, `masks_ignore/`) plus `dets/` (raw detections) and `previews/`.
+- `data/test/sam3_gt/`: **pseudo ground truth** made by `utils/sam3_label_data_test.py` (SAM 3 scan of the original photo: 5 text prompts, threshold 0.1, original + flip + four zoomed tiles, NMS; same rules as `apply_sam3_missing.py`): score ≥ 0.7 → one larva in `masks_inst` (class 3 = unknown disease, 2 px gap between larvae), 0.5–0.7 → `masks_ignore/`, below 0.5 → not labelled. Result: `image copy.png` **46** larvae (+ 4 ignore), `image.png` **29** (+ 1 ignore); `summary.md` lists the counts per score band. Same layout as the other per-larva sets (`images/`, `masks/`, `masks_inst/`, `masks_cls/`, `masks_ignore/`) plus `dets/` (raw detections) and `previews/`.
 - ⚠️ These labels are made by an AI tool and checked by nobody; larvae SAM 3 misses or scores < 0.5 stay unlabelled, so "extra" predictions are overestimated. Use them to compare models with each other, never as the true answer. There is no disease label, so only separation (`inst_f1`) is scored there.
 
 ---
@@ -181,9 +170,11 @@ python utils/sam3_label_from_yolo.py --images-dir <imgs> --labels-dir <labels> -
     --conf-threshold 0.1 --min-match-iou 0.3 --no-box-fallback \
     --checkpoint models/sam3/checkpoints/sam3.1/sam3.1_multiplex.pt --bpe-path models/sam3/sam3/assets/bpe_simple_vocab_16e6.txt.gz
 
-# Rebuild the clean source: see utils/build_sam3_seg_v2/README.md
+# (Rebuilding the clean source `sam3_seg_v2` and the SAM 3 rescan below is no longer possible: both intermediate folders were deleted on 2026-11-27. Kept as a record of how the data was made.)
 
-# Thorough SAM 3 rescan of every real image (conda env 'sam3'; resumable; one process per GPU)
+# Thorough SAM 3 rescan of every real image (conda env 'sam3'; resumable; one process per GPU).
+# Written for the old 2-GPU server (paths below are from that machine). On the school server the group has ONE GPU and must use Slurm:
+# rebuild the 'sam3' env under /shared/users/<USER>, then submit each shard as its own sbatch job (--gres=gpu:a100:1, --time, --gpu-id 0), one after another.
 /home/subnh5/miniconda3/envs/sam3/bin/python utils/sam3_scan_dets.py --split train --shard 0 --num-shards 2 --gpu-id 0
 /home/subnh5/miniconda3/envs/sam3/bin/python utils/sam3_scan_dets.py --split train --shard 1 --num-shards 2 --gpu-id 1   # → data/sam3_scan/train/dets/
 
@@ -195,7 +186,7 @@ bash utils/build_sam3_seg_v2/build_aug20k_v3.sh
 /home/subnh5/miniconda3/envs/sam3/bin/python utils/sam3_recheck.py --split test_real --output-dir <out>
 /home/subnh5/miniconda3/envs/sam3/bin/python utils/sam3_check_on_data.py --split test --num 100 --output-dir <out>   # SAM 3 vs labels, zero-shot disease prompts
 ```
-(`utils/build_sam3_seg_v2/fix_real_labels.py` is an earlier attempt that fixes only the real splits; superseded by `fix_seg_v3.py`.)
+(`fix_real_labels.py`, an earlier attempt that fixed only the real splits and was superseded by `fix_seg_v3.py`, was deleted on 2026-11-27.)
 
 Main flags of `augment_mixed_10k.py`: `--source-root`, `--split`, `--goal`, `--paste-scale`, `--paste-counts`, `--min-inst-area`, `--sam3-only`, `--name-prefix`, `--seed`.
 
@@ -203,7 +194,7 @@ Main flags of `augment_mixed_10k.py`: `--source-root`, `--split`, `--goal`, `--p
 
 ## 🛡️ 5. Integrity Rules
 
-1. **Raw data is read-only.** Never edit `yolo_bbox/` or the `sam3_seg_*` source folders by hand. Build a new version (`*_v2`, `*_v3`, …) instead and keep the old one in `data/legacy/`.
+1. **Raw data is read-only.** Never edit `data/raw/` or `sam3_seg_v3` by hand. Build a new version (`*_v4`, …) instead.
 2. **Split by scene, never by image.** Near-identical shots of one larva must stay in the same split.
 3. **Never commit data.** `data/` and `runs/` are excluded by `.gitignore`. Small manifests live in `utils/build_sam3_seg_v2/`; the list of fixes of each split is `data/.../sam3_seg_v3/<split>/changes.json`.
 4. **Strict filename matching.** `images/<stem>.jpg` ↔ `masks*/<stem>.png` ↔ `labels/<stem>.txt`.

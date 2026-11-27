@@ -11,12 +11,12 @@ for r in M:
     sp, src, stem = r["split"], r["src_split"], r["stem"]
     if sp not in only: continue
     for d in ["images", "masks", "labels", "masks_ignore"]: (OUT / sp / d).mkdir(parents=True, exist_ok=True)
-    shutil.copy(f"data/yolo_bbox/{src}/images/{stem}.jpg", OUT / sp / "images" / f"{stem}.jpg")
+    shutil.copy(f"data/raw/silkworm_yolo_bbox/{src}/images/{stem}.jpg", OUT / sp / "images" / f"{stem}.jpg")
     mp = SCR / "rescue_out" / src / "masks" / f"{stem}.png" if stem in set(rescued[src]) else Path(f"data/sam3_seg/{src}/masks/{stem}.png")
     m = cv2.imread(str(mp), 0) > 127; h, w = m.shape
     stats["mask đã cứu"] += stem in set(rescued[src])
     lines, boxes = [], []
-    for ln in Path(f"data/yolo_bbox/{src}/labels/{stem}.txt").read_text().splitlines():
+    for ln in Path(f"data/raw/silkworm_yolo_bbox/{src}/labels/{stem}.txt").read_text().splitlines():
         t = ln.split()
         if len(t) != 5: continue
         c, xc, yc, bw, bh = int(t[0]), *map(float, t[1:])

@@ -538,7 +538,7 @@ def collect_all_source_samples(
 
     # 1. Nguồn SAM3
     sam3_mask_dir = Path(f"data/sam3_seg/{split}/masks")
-    yolo_img_dir = Path(f"data/yolo_bbox/{split}/images")
+    yolo_img_dir = Path(f"data/raw/silkworm_yolo_bbox/{split}/images")
     if source_root is not None:                       # bộ nguồn đã làm sạch: images/ masks/ masks_ignore/ cùng chỗ
         sam3_mask_dir = source_root / split / "masks"
         yolo_img_dir = source_root / split / "images"
@@ -555,8 +555,8 @@ def collect_all_source_samples(
 
     # 2. Nguồn Silkynet (larvaTrain & output20221127)
     silkynet_pairs = [
-        (Path("data/silkynet_seg/larvaTrain/img"), Path("data/silkynet_seg/larvaTrain/label")),
-        (Path("data/silkynet_seg/output20221127/JPEGImages"), Path("data/silkynet_seg/output20221127/SegmentationClassPNG")),
+        (Path("data/raw/silkynet/release_train/img"), Path("data/raw/silkynet/release_train/label")),
+        (Path("data/raw/silkynet/output20221127/JPEGImages"), Path("data/raw/silkynet/output20221127/SegmentationClassPNG")),
     ]
 
     for s_img_dir, s_mask_dir in silkynet_pairs if include_silkynet else []:
@@ -661,7 +661,7 @@ def main():
 
     # 2. Xây dựng Object Bank
     sam3_mask_dir = Path(f"data/sam3_seg/{args.split}/masks")
-    yolo_img_dir = Path(f"data/yolo_bbox/{args.split}/images")
+    yolo_img_dir = Path(f"data/raw/silkworm_yolo_bbox/{args.split}/images")
     if args.source_root is not None:
         sam3_mask_dir = args.source_root / args.split / "masks"
         yolo_img_dir = args.source_root / args.split / "images"

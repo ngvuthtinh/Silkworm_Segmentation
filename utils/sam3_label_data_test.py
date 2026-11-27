@@ -9,8 +9,8 @@ Cách dựng nhãn giống utils/build_dense_seg/apply_sam3_missing.py:
   điểm < 0.5           → không gán (vẫn lưu phát hiện thô để xem)
   Điều kiện: diện tích >= 100 px ở 256² (tính theo cỡ ảnh), dài/rộng >= 1.5 hoặc chạm biên ảnh, không chồng >= 30% lên con đã nhận.
 
-Ra data/test_sam3_gt/ (cùng bố cục các bộ per-larva, một split `test`):
-  images/ (bản sao nguyên gốc), masks/, masks_inst/ (uint16), masks_cls/ (3 = chưa biết bệnh), masks_ignore/, dets/<stem>.npz (phát hiện thô),
+Ra data/test/sam3_gt/ (nằm cạnh 2 ảnh gốc; cùng bố cục các bộ per-larva nhưng không có images/ vì ảnh gốc ở data/test/):
+  masks/, masks_inst/ (uint16), masks_cls/ (3 = chưa biết bệnh), masks_ignore/, dets/<stem>.npz (phát hiện thô),
   previews/<stem>.png (ảnh gốc | các con được nhận), summary.md (số con theo mức điểm)
 ⚠️ Đây là nhãn GIẢ do SAM 3 tạo, chưa ai kiểm; con SAM 3 bỏ sót hoặc chấm < 0.5 vẫn không có nhãn. Chỉ dùng để so các model với nhau, không phải đáp án thật.
 
@@ -99,7 +99,7 @@ def preview(rgb: np.ndarray, inst: np.ndarray, ign: np.ndarray) -> np.ndarray:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--input", default="data/test")
-    ap.add_argument("--out", default="data/test_sam3_gt")
+    ap.add_argument("--out", default="data/test/sam3_gt")
     ap.add_argument("--label-thr", type=float, default=0.7)
     ap.add_argument("--ignore-thr", type=float, default=0.5)
     ap.add_argument("--gap", type=int, default=2)
@@ -117,8 +117,8 @@ def main() -> None:
                                    enable_inst_interactivity=False, device="cuda", load_from_HF=False)
     processor = Sam3Processor(model, device="cuda")
 
-    out = Path(a.out) / "test"
-    for d in ("images", "masks", "masks_inst", "masks_cls", "masks_ignore", "dets", "previews"):
+    out = Path(a.out)
+    for d in ("masks", "masks_inst", "masks_cls", "masks_ignore", "dets", "previews"):
         (out / d).mkdir(parents=True, exist_ok=True)
     rows = ["# SAM 3 trên 2 ảnh data/test (ảnh gốc)", "",
             f"Quét: 5 text prompt, ngưỡng {a.thr}, ảnh gốc{'' if a.upscale == 1 else f' phóng ×{a.upscale}'} + lật + 4 mảnh phóng to, NMS. "
@@ -137,7 +137,6 @@ def main() -> None:
         stem = p.stem
         np.savez_compressed(out / "dets" / f"{stem}.npz", masks=np.packbits(masks, axis=-1), scores=scores, sw_votes=votes, sw_max=swmax, shape=np.array([h, w]))
         inst, ign, band, min_area = build(masks, scores, a.label_thr, a.ignore_thr, a.gap) if len(masks) else (np.zeros((h, w), np.uint16), np.zeros((h, w), bool), {"label": 0, "ignore": 0, "below": 0, "rejected_shape": 0}, 1)
-        shutil.copy(p, out / "images" / p.name)
         cv2.imwrite(str(out / "masks" / f"{stem}.png"), ((inst > 0) * 255).astype(np.uint8))
         cv2.imwrite(str(out / "masks_inst" / f"{stem}.png"), inst)
         cv2.imwrite(str(out / "masks_cls" / f"{stem}.png"), (inst > 0).astype(np.uint8) * 3)

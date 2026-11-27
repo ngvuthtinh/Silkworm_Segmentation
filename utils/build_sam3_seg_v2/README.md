@@ -1,5 +1,7 @@
 # Building `data/sam3_seg_v2` (clean source)
 
+> **Record only (2026-11-27):** `data/sam3_seg_v2`, the SAM 3 scan and the old `sam3_aug20k` were deleted, so steps 1–7 cannot be re-run. The data now starts at `data/sam3_seg_v3`; only `build_aug20k_v3.sh` (and `build_real.py`, `augment_mixed_10k.py`) still work. In this README `yolo_bbox` is now `data/raw/silkworm_yolo_bbox`.
+
 Run these from the project root. The SAM 3 steps need the `sam3` conda env (`/home/subnh5/miniconda3/envs/sam3/bin/python`). `WORK` is any scratch directory.
 
 | # | Step | Script | Output |

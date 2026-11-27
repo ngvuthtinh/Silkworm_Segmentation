@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# ⚠️ OBSOLETE since 2026-11-27: the input folder(s) of this script were deleted (see docs/DATASET_STRUCTURE.md §1). Kept for reference only.
 """
 Đối chiếu nhãn của data/dense_seg_v1 với phát hiện của SAM 3: tìm con tằm SAM 3 thấy nhưng nhãn không có.
 

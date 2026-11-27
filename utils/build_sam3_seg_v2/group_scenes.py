@@ -22,9 +22,9 @@ from scene_match import inliers, sift_feats
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 NCC_THR, COS_PRE, K, SIFT_THR = 0.95, 0.90, 30, 10
 
-items = [(sp, p.stem) for sp in ["train", "valid", "test"] for p in sorted(Path(f"data/yolo_bbox/{sp}/images").glob("*.jpg"))]
+items = [(sp, p.stem) for sp in ["train", "valid", "test"] for p in sorted(Path(f"data/raw/silkworm_yolo_bbox/{sp}/images").glob("*.jpg"))]
 N = len(items)
-paths = [f"data/yolo_bbox/{s}/images/{st}.jpg" for s, st in items]
+paths = [f"data/raw/silkworm_yolo_bbox/{s}/images/{st}.jpg" for s, st in items]
 
 
 def global_feats(path: str) -> tuple[np.ndarray, np.ndarray]:

@@ -43,7 +43,7 @@ Checkpoints: `Reports/Meeting_2026-10-17/checkpoints/multitask_vmunet/<run>/`; r
 | same run | scored on `sam3_aug20k_v3` | fair comparison | 0.742 | 0.729 | 0.986 | 0.984 |
 | 2026-10-14_23-36-58 | `sam3_aug20k_v3` (20,000-image version, before 11 damaged images were removed) | 40 ep, best ep 34; current baseline B1 | 0.747 | 0.743 | 0.990 | 0.983 |
 
-⚠️ The 2026-10-03 run used `sam3_aug20k_v1`: the Roboflow split leaked (~80% of valid/test images had a same-scene image in train), so its scores are **optimistic and not comparable** with the later runs. Fixing the masks (B0 → B1) changed the scores by 0.005–0.014 on composed images and by ≤ 0.004 on real photos (one seed each, so differences below ~0.01 are not conclusive).
+⚠️ (Since 2026-11-27 `sam3_aug20k_v1` and `sam3_aug20k` no longer exist, so these two runs cannot be re-scored; the scores above are kept as recorded.) The 2026-10-03 run used `sam3_aug20k_v1`: the Roboflow split leaked (~80% of valid/test images had a same-scene image in train), so its scores are **optimistic and not comparable** with the later runs. Fixing the masks (B0 → B1) changed the scores by 0.005–0.014 on composed images and by ≤ 0.004 on real photos (one seed each, so differences below ~0.01 are not conclusive).
 
 ## Limitations of the baseline (summary)
 Details, evidence and caveats: `Reports/Meeting_2026-10-17/results/limitations_summary.md`.

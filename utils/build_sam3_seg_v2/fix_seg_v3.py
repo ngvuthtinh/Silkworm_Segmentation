@@ -1,3 +1,4 @@
+# ⚠️ OBSOLETE since 2026-11-27: the input folder(s) of this script were deleted (see docs/DATASET_STRUCTURE.md §1). Kept for reference only.
 """
 Sửa mask nguồn bằng kết quả quét kỹ của SAM 3 (utils/sam3_scan_dets.py) → ghi data/sam3_seg_v3 (không ghi đè v2).
 

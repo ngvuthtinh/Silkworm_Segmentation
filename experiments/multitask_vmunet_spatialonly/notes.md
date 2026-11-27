@@ -56,8 +56,8 @@ Inference (`src/metrics.py::cluster_spatial_embeddings`): foreground = body ≥ 
 ## Run
 ```bash
 python -m experiments.multitask_vmunet_spatialonly.test_spatialonly                  # unit checks (needs a GPU for the model part)
-python -m experiments.multitask_vmunet_spatialonly.train --smoke-test --gpu 1        # 5 train + 3 val batches (passed on 2026-10-28)
-python -m experiments.multitask_vmunet_spatialonly.train --gpu 1 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_spatialonly   # in tmux
+python -m experiments.multitask_vmunet_spatialonly.train --smoke-test --gpu 0        # 5 train + 3 val batches (passed on 2026-10-28; inside srun/sbatch, CLAUDE.md §3.0)
+python -m experiments.multitask_vmunet_spatialonly.train --gpu 0 --out-dir Reports/Meeting_2026-10-30/checkpoints/multitask_vmunet_spatialonly   # as an sbatch job: MODULE=experiments.multitask_vmunet_spatialonly.train bash utils/slurm/submit.sh
 # choose seed_thr on valid ONLY, then test once:
 python -m experiments.multitask_vmunet_spatialonly.evaluate --checkpoint <run>/checkpoints/best.pth --split valid --seed-thr 0.9
 python -m experiments.multitask_vmunet_spatialonly.evaluate --checkpoint <run>/checkpoints/best.pth --split test
