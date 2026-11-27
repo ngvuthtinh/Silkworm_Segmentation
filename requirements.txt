@@ -23,7 +23,7 @@ h5py>=3.0.0             # Swin-UNet (Synapse dataset utils)
 # Image Processing & Augmentation
 numpy
 Pillow>=9.0.0
-opencv-python>=4.8.0
+opencv-python-headless>=4.8.0   # headless: the school server has no libGL (plain opencv-python fails with libGL.so.1)
 scipy
 scikit-learn
 scikit-image

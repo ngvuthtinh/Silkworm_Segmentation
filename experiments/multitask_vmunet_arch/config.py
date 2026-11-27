@@ -9,6 +9,10 @@ Kế thừa nguyên `SpatialOnlyConfig`: loss, data, lr, epoch, batch, seed_thr.
     x0skip  nối skip 64×64 (skip_list[0], baseline bỏ phí) vào đầu ra tầng decoder cuối
     attn    thêm một khối self-attention toàn cục (6 đầu, MLP ×4, khởi tạo = phép đồng nhất) ở đầu ra layers_up[1] (16×16×384) của decoder
 
+Họp 18/11: "nhúng tầng transformer" vào hai biến thể, mỗi lần đổi MỘT thứ so với biến thể gốc của nó:
+    deep3_tf  = deep3 + đúng khối transformer của `attn` (cùng vị trí 16×16×384)             (so với deep3: thêm 1 khối transformer)
+    attn_tf   = attn nhưng xếp 2 khối transformer thay vì 1 (cùng vị trí 16×16×384)            (so với attn: 1 → 2 khối)
+
 Mỗi lần chỉ đổi MỘT thứ so với baseline.
 """
 
@@ -20,8 +24,9 @@ from datetime import datetime
 
 from experiments.multitask_vmunet_spatialonly.config import SpatialOnlyConfig
 
-ARCHS = ("base", "deep3", "branch", "x0skip", "attn")
-ARCH_DEPTHS = {"deep3": [2, 2, 4, 2]}            # các arch còn lại dùng depths mặc định [2, 2, 2, 2]
+ARCHS = ("base", "deep3", "branch", "x0skip", "attn", "deep3_tf", "attn_tf")
+ARCH_DEPTHS = {"deep3": [2, 2, 4, 2], "deep3_tf": [2, 2, 4, 2]}   # các arch còn lại dùng depths mặc định [2, 2, 2, 2]
+ARCH_ATTN_BLOCKS = {"attn": 1, "deep3_tf": 1, "attn_tf": 2}        # số khối transformer ở 16×16×384 (arch không có trong dict: không có khối nào)
 
 
 @dataclass

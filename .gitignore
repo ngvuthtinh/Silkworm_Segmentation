@@ -114,3 +114,4 @@ sam3/
 # Reports (báo cáo & ảnh minh họa)
 # ==========================================
 Reports/
+docs/*.pdf

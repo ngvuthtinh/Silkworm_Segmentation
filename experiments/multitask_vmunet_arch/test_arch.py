@@ -5,7 +5,7 @@ Kiểm tra nhanh các biến thể kiến trúc (không cần data):
   3. khởi tạo lớp cuối: offset = 0, σ thô = 1 (như baseline)
   4. lan truyền ngược chạm mọi tham số (không có nhánh chết)
 
-  python -m experiments.multitask_vmunet_arch.test_arch --gpu 1
+  python -m experiments.multitask_vmunet_arch.test_arch --gpu 0     (trong srun/sbatch, xem CLAUDE.md §3.0)
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def main() -> None:
         # khởi đầu: offset ≈ 0 và σ thô = 1 (trọng số lớp cuối của các kênh này = 0)
         assert o0[:, 2:4].abs().max() < 1e-3, "offset khởi đầu phải = 0"
         assert (o0[:, 4:4 + cfg.n_sigma] - 1).abs().max() < 1e-3, "σ thô khởi đầu phải = 1"
-        print(f"  {arch:7s} OK | {n:6.2f}M params ({n - n_base:+.2f}M) | depths {cfg.depths} | out {tuple(out.shape)} | "
+        print(f"  {arch:8s} OK | {n:6.2f}M params ({n - n_base:+.2f}M) | depths {cfg.depths} | out {tuple(out.shape)} | "
               f"đỉnh VRAM (fwd, batch 2) {torch.cuda.max_memory_allocated(dev) / 2**30:.2f} GiB")
         del model
         torch.cuda.empty_cache()

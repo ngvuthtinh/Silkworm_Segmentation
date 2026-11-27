@@ -6,6 +6,9 @@ model.py — Các biến thể kiến trúc của VM-UNet + Spatial. Đầu ra L
     branch         BranchVMUNet : encoder và 2 tầng decoder đầu dùng chung; 2 tầng decoder cuối + Final_PatchExpand nhân đôi.
                    Nhánh chính ra thân/bệnh (2 kênh), nhánh embedding ra offset/σ/seed (2 + n_sigma + 1 kênh).
     x0skip         X0SkipVMUNet : cộng thêm skip 64×64 (đầu ra patch embed, baseline bỏ phí) vào đầu ra tầng decoder cuối.
+    attn           AttnVMUNet   : 1 khối transformer (self-attention toàn cục + MLP) ở decoder 16×16×384.
+    deep3_tf       AttnVMUNet với depths [2,2,4,2] (= deep3 + 1 khối transformer).
+    attn_tf        AttnVMUNet với 2 khối transformer xếp chồng (= attn, 1 → 2 khối).
 
 Không sửa `models/vmunet`: các lớp con gọi lại các khối của VSSM (`forward_features`, `layers_up`, `final_up`, `final_conv`).
 """
@@ -18,6 +21,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from experiments.multitask_vmunet_arch.config import ARCH_ATTN_BLOCKS
 from experiments.multitask_vmunet_spatialonly.model import N_BASE, SpatialOnlyVMUNet
 
 __all__ = ["AttnVMUNet", "BranchVMUNet", "X0SkipVMUNet", "build_model", "count_params"]
@@ -109,12 +113,16 @@ class GlobalAttnBlock(nn.Module):
 
 class AttnVMUNet(SpatialOnlyVMUNet):
     """Thêm một khối self-attention toàn cục ở bản đồ 16×16×384 (đầu ra `layers_up[1]`, trước khi cộng skip tiếp theo), nơi các mảnh của một con
-    có thể trao đổi thông tin để thống nhất một tâm. Phần còn lại giống baseline."""
+    có thể trao đổi thông tin để thống nhất một tâm. Phần còn lại giống baseline.
+
+    `n_blocks` khối xếp chồng. Khối đầu giữ tên `global_attn`, các khối sau nằm trong `global_attn_extra` (rỗng khi n_blocks = 1), nên
+    checkpoint của `attn` cũ (1 khối) vẫn nạp được. Mọi khối đều khởi tạo = phép đồng nhất."""
 
     def __init__(self, n_sigma: int = 2, depths: list[int] | None = None, depths_decoder: list[int] | None = None,
-                 drop_path_rate: float = 0.2):
+                 drop_path_rate: float = 0.2, n_blocks: int = 1):
         super().__init__(n_sigma, depths, depths_decoder, drop_path_rate)
         self.global_attn = GlobalAttnBlock(384)                                      # kênh của bản đồ 16×16 (dims 96/192/384/768)
+        self.global_attn_extra = nn.ModuleList([GlobalAttnBlock(384) for _ in range(n_blocks - 1)])
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         bb = self.backbone
@@ -123,13 +131,15 @@ class AttnVMUNet(SpatialOnlyVMUNet):
             h = layer_up(h) if i == 0 else layer_up(h + skip[-i])
             if i == 1:                                                           # đầu ra tầng decoder thứ hai: 16×16×384
                 h = self.global_attn(h)
+                for blk in self.global_attn_extra:
+                    h = blk(h)
         return _resize_like(bb.forward_final(h), x)
 
 
 def build_model(cfg) -> SpatialOnlyVMUNet:
     args = (cfg.n_sigma, cfg.depths, cfg.depths_decoder, cfg.drop_path_rate)
-    if cfg.arch == "attn":
-        return AttnVMUNet(*args)
+    if cfg.arch in ARCH_ATTN_BLOCKS:                                                 # attn, deep3_tf, attn_tf (depths đã do cfg đặt)
+        return AttnVMUNet(*args, n_blocks=ARCH_ATTN_BLOCKS[cfg.arch])
     if cfg.arch == "branch":
         return BranchVMUNet(*args)
     if cfg.arch == "x0skip":
