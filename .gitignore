@@ -114,4 +114,5 @@ sam3/
 # Reports (báo cáo & ảnh minh họa)
 # ==========================================
 Reports/
-docs/*.pdf
+# docs/ holds working notes and the school server guide: kept on disk, not published
+docs/
