@@ -18,7 +18,7 @@ models/       upstream code (vmunet, sam3, silkynet; do not edit)
 src/          shared code: dataset_instance.py, losses.py, metrics.py
 experiments/  multitask_vmunet_spatialonly (baseline), multitask_vmunet_arch (variants), multitask_vmunet / _disc / _spatialemb (older), solov2 (reference)
 utils/        data building, SAM 3 tools, results export, slurm/ (train.sbatch, eval.sbatch, submit.sh)
-data/         (not committed) sam3_aug20k_v3, dense_seg_v2, sam3_seg_v3, test, raw/
+data/         (not committed) sam3_aug20k_v3, dense_seg_v2, sam3_seg_v3, test_real (2 dense photos), raw/
 Reports/      (not committed) one folder per meeting: checkpoints + results + meeting_preparation.md
 meetings/     advisor minutes: decisions and action items
 ```
@@ -54,4 +54,4 @@ python -m experiments.multitask_vmunet_spatialonly.train --smoke-test --gpu 0
 python -m experiments.multitask_vmunet_arch.train --gpu 0 --arch deep3 --seed 42 --train-mix v3:1 dense_v2:8 --out-dir Reports/Meeting_<date>/checkpoints/multitask_vmunet_arch_deep3
 python -m experiments.multitask_vmunet_arch.evaluate --checkpoint <run>/checkpoints/best.pth --split test_real
 ```
-`--arch`: `base | deep3 | branch | attn | x0skip | deep3_tf | attn_tf`. Save scores as `Reports/Meeting_<date>/results/<family>/scores/<model>/eval_<split>.txt` (+ `run.yaml`), then `python utils/export_results_xlsx.py`.
+`--arch`: `base | deep3 | branch | attn | x0skip | deep3_tf | attn_tf | deep3_skipattn | deep3_skipx | deep3_skipxattn | deep3_tf_skipattn | deep3_tf_skipx | deep3_tf_skipxattn | deep3_skipaddx`. Save scores as `Reports/Meeting_<date>/results/<family>/scores/<model>/eval_<split>.txt` (+ `run.yaml`), then `python utils/export_results_xlsx.py`.

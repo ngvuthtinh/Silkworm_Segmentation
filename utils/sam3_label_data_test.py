@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cho SAM 3 quét kỹ 2 ảnh trong data/test (ảnh dày, không nhãn) trên ẢNH GỐC rồi dựng mask từng con làm "ground truth" GIẢ (pseudo-GT).
+Cho SAM 3 quét kỹ 2 ảnh trong data/test_real (ảnh dày, không nhãn) trên ẢNH GỐC rồi dựng mask từng con làm "ground truth" GIẢ (pseudo-GT).
 
 Cách quét giống utils/sam3_scan_dets.py (5 text prompt, ngưỡng thấp 0.1, ảnh gốc + lật ngang + 4 mảnh phóng to, gộp bằng NMS).
 Cách dựng nhãn giống utils/build_dense_seg/apply_sam3_missing.py:
@@ -9,7 +9,7 @@ Cách dựng nhãn giống utils/build_dense_seg/apply_sam3_missing.py:
   điểm < 0.5           → không gán (vẫn lưu phát hiện thô để xem)
   Điều kiện: diện tích >= 100 px ở 256² (tính theo cỡ ảnh), dài/rộng >= 1.5 hoặc chạm biên ảnh, không chồng >= 30% lên con đã nhận.
 
-Ra data/test/sam3_gt/ (nằm cạnh 2 ảnh gốc; cùng bố cục các bộ per-larva nhưng không có images/ vì ảnh gốc ở data/test/):
+Ra data/test_real/sam3_gt/ (nằm cạnh 2 ảnh gốc; cùng bố cục các bộ per-larva nhưng không có images/ vì ảnh gốc ở data/test_real/):
   masks/, masks_inst/ (uint16), masks_cls/ (3 = chưa biết bệnh), masks_ignore/, dets/<stem>.npz (phát hiện thô),
   previews/<stem>.png (ảnh gốc | các con được nhận), summary.md (số con theo mức điểm)
 ⚠️ Đây là nhãn GIẢ do SAM 3 tạo, chưa ai kiểm; con SAM 3 bỏ sót hoặc chấm < 0.5 vẫn không có nhãn. Chỉ dùng để so các model với nhau, không phải đáp án thật.
@@ -98,8 +98,8 @@ def preview(rgb: np.ndarray, inst: np.ndarray, ign: np.ndarray) -> np.ndarray:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--input", default="data/test")
-    ap.add_argument("--out", default="data/test/sam3_gt")
+    ap.add_argument("--input", default="data/test_real")
+    ap.add_argument("--out", default="data/test_real/sam3_gt")
     ap.add_argument("--label-thr", type=float, default=0.7)
     ap.add_argument("--ignore-thr", type=float, default=0.5)
     ap.add_argument("--gap", type=int, default=2)
@@ -120,7 +120,7 @@ def main() -> None:
     out = Path(a.out)
     for d in ("masks", "masks_inst", "masks_cls", "masks_ignore", "dets", "previews"):
         (out / d).mkdir(parents=True, exist_ok=True)
-    rows = ["# SAM 3 trên 2 ảnh data/test (ảnh gốc)", "",
+    rows = ["# SAM 3 trên 2 ảnh data/test_real (ảnh gốc)", "",
             f"Quét: 5 text prompt, ngưỡng {a.thr}, ảnh gốc{'' if a.upscale == 1 else f' phóng ×{a.upscale}'} + lật + 4 mảnh phóng to, NMS. "
             f"Nhãn: điểm ≥ {a.label_thr} → con; {a.ignore_thr}–{a.label_thr} → bỏ qua; thấp hơn → không gán.", "",
             "| Ảnh | Cỡ | Phát hiện thô (sau NMS) | Điểm ≥ 0.7 | Điểm 0.5–0.7 | Điểm < 0.5 | **Con có nhãn** | Vùng bỏ qua | Loại vì hình dạng/diện tích |", "|---|---|---|---|---|---|---|---|---|"]

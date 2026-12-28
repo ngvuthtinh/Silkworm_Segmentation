@@ -116,3 +116,6 @@ sam3/
 Reports/
 # docs/ holds working notes and the school server guide: kept on disk, not published
 docs/
+
+# Paper PDFs (copyrighted, large): kept locally, not published
+references/
