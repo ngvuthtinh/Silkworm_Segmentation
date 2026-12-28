@@ -9,6 +9,8 @@ model.py — Các biến thể kiến trúc của VM-UNet + Spatial. Đầu ra L
     attn           AttnVMUNet   : 1 khối transformer (self-attention toàn cục + MLP) ở decoder 16×16×384.
     deep3_tf       AttnVMUNet với depths [2,2,4,2] (= deep3 + 1 khối transformer).
     attn_tf        AttnVMUNet với 2 khối transformer xếp chồng (= attn, 1 → 2 khối).
+    deep3_skipattn / deep3_skipx / deep3_skipxattn
+                   SkipBridgeVMUNet (họp 27/11): xây lại đường nối skip: transformer (cross-attention) trong đường nối và/hoặc skip chéo.
 
 Không sửa `models/vmunet`: các lớp con gọi lại các khối của VSSM (`forward_features`, `layers_up`, `final_up`, `final_conv`).
 """
@@ -21,10 +23,10 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from experiments.multitask_vmunet_arch.config import ARCH_ATTN_BLOCKS
+from experiments.multitask_vmunet_arch.config import ARCH_ATTN_BLOCKS, ARCH_SKIP
 from experiments.multitask_vmunet_spatialonly.model import N_BASE, SpatialOnlyVMUNet
 
-__all__ = ["AttnVMUNet", "BranchVMUNet", "X0SkipVMUNet", "build_model", "count_params"]
+__all__ = ["AttnVMUNet", "BranchVMUNet", "SkipBridgeVMUNet", "X0SkipVMUNet", "build_model", "count_params"]
 
 
 def _init_embedding_conv(conv: nn.Conv2d, n_sigma: int) -> None:
@@ -136,8 +138,96 @@ class AttnVMUNet(SpatialOnlyVMUNet):
         return _resize_like(bb.forward_final(h), x)
 
 
+def _resample(s: torch.Tensor, hw: tuple[int, int]) -> torch.Tensor:
+    """[B, h, w, C] → [B, H, W, C]: thu nhỏ bằng trung bình vùng, phóng to bằng nội suy song tuyến."""
+    if tuple(s.shape[1:3]) == tuple(hw):
+        return s
+    t = s.permute(0, 3, 1, 2)
+    t = F.adaptive_avg_pool2d(t, hw) if s.shape[1] > hw[0] else F.interpolate(t, size=hw, mode="bilinear", align_corners=False)
+    return t.permute(0, 2, 3, 1)
+
+
+class SkipBridge(nn.Module):
+    """Đường nối encoder → decoder tại một tầng. Baseline: `x + skip`. Ở đây:
+      - mỗi nguồn skip được đưa về cỡ và số kênh của decoder (nguồn đối xứng "sym" cùng cỡ, giữ nguyên; nguồn chéo "shift" được thu nhỏ + chiếu kênh),
+      - cộng các nguồn vào x,
+      - `attn`: một khối cross-attention (query = đặc trưng decoder đã cộng, key/value = các nguồn skip, mã vị trí sin/cos cho q, k), cộng dư, thêm MLP nhẹ.
+    Khi có cả "sym" và "attn" thì phép chiếu của nguồn chéo và lớp ra của attention/MLP khởi tạo = 0, nên lúc đầu đường nối = `x + skip` như baseline."""
+
+    def __init__(self, dim: int, src_dims: list[int], kinds: tuple[str, ...], attn: bool, heads: int = 6, mlp_ratio: int = 1):
+        super().__init__()
+        self.kinds, self.use_attn = kinds, attn
+        self.proj = nn.ModuleList()
+        for c, kind in zip(src_dims, kinds):
+            if kind == "sym":
+                self.proj.append(nn.Identity())
+            else:
+                lin = nn.Linear(c, dim)
+                if "sym" in kinds:                                     # đường nối đã có skip đối xứng: nguồn chéo khởi đầu = 0
+                    nn.init.zeros_(lin.weight)
+                    nn.init.zeros_(lin.bias)
+                self.proj.append(lin)
+        if attn:
+            self.norm_q, self.norm_kv, self.norm_m = nn.LayerNorm(dim), nn.LayerNorm(dim), nn.LayerNorm(dim)
+            self.xattn = nn.MultiheadAttention(dim, heads, batch_first=True)
+            self.mlp = nn.Sequential(nn.Linear(dim, dim * mlp_ratio), nn.GELU(), nn.Linear(dim * mlp_ratio, dim))
+            for m in (self.xattn.out_proj, self.mlp[2]):
+                nn.init.zeros_(m.weight)
+                nn.init.zeros_(m.bias)
+
+    def forward(self, x: torch.Tensor, srcs: list[torch.Tensor]) -> torch.Tensor:
+        b, h, w, c = x.shape
+        feats = [p(_resample(s, (h, w))) for p, s in zip(self.proj, srcs)]
+        out = x
+        for f in feats:
+            out = out + f
+        if self.use_attn:
+            pos = _sincos_2d(h, w, c, x.device, x.dtype)
+            q = self.norm_q(out).reshape(b, h * w, c) + pos
+            kv = torch.cat([self.norm_kv(f).reshape(b, h * w, c) for f in feats], dim=1)
+            k = kv + pos.repeat(len(feats), 1)
+            out = out + self.xattn(q, k, kv, need_weights=False)[0].reshape(b, h, w, c)
+            out = out + self.mlp(self.norm_m(out))
+        return out
+
+
+class SkipBridgeVMUNet(SpatialOnlyVMUNet):
+    """Xây lại các đường nối skip của VSSM. Baseline cộng `skip_list[-i]` vào đầu vào của `layers_up[i]` (i = 1, 2, 3: 8², 16², 32²).
+    Ở đây mỗi tầng i dùng một `SkipBridge` với nguồn "sym" = skip_list[4 - i] (cùng cỡ, như baseline) và/hoặc "shift" = skip_list[3 - i]
+    (tầng encoder kế tiếp, cỡ lớn hơn một bậc; tầng i = 3 nhận skip 64², vốn bị baseline bỏ phí)."""
+
+    def __init__(self, n_sigma: int = 2, depths: list[int] | None = None, depths_decoder: list[int] | None = None,
+                 drop_path_rate: float = 0.2, links: tuple[str, ...] = ("sym",), attn: bool = False, tf_blocks: int = 0):
+        super().__init__(n_sigma, depths, depths_decoder, drop_path_rate)
+        self.links = tuple(links)
+        # `tf_blocks` > 0: giữ khối transformer 16×16×384 của AttnVMUNet (cùng tên tham số `global_attn`, `global_attn_extra`)
+        self.global_attn = GlobalAttnBlock(384) if tf_blocks > 0 else None
+        self.global_attn_extra = nn.ModuleList([GlobalAttnBlock(384) for _ in range(max(tf_blocks - 1, 0))])
+        dims = self.backbone.dims                                      # [96, 192, 384, 768]
+        self.bridges = nn.ModuleList()
+        for i in (1, 2, 3):
+            src_idx = [4 - i if k == "sym" else 3 - i for k in self.links]
+            self.bridges.append(SkipBridge(dims[4 - i], [dims[j] for j in src_idx], self.links, attn))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        bb = self.backbone
+        h, skip = bb.forward_features(x)
+        for i, layer_up in enumerate(bb.layers_up):
+            if i == 0:
+                h = layer_up(h)
+            else:
+                h = layer_up(self.bridges[i - 1](h, [skip[4 - i] if k == "sym" else skip[3 - i] for k in self.links]))
+            if i == 1 and self.global_attn is not None:                  # đầu ra layers_up[1] (16×16×384), như AttnVMUNet
+                h = self.global_attn(h)
+                for blk in self.global_attn_extra:
+                    h = blk(h)
+        return _resize_like(bb.forward_final(h), x)
+
+
 def build_model(cfg) -> SpatialOnlyVMUNet:
     args = (cfg.n_sigma, cfg.depths, cfg.depths_decoder, cfg.drop_path_rate)
+    if cfg.arch in ARCH_SKIP:
+        return SkipBridgeVMUNet(*args, **ARCH_SKIP[cfg.arch])
     if cfg.arch in ARCH_ATTN_BLOCKS:                                                 # attn, deep3_tf, attn_tf (depths đã do cfg đặt)
         return AttnVMUNet(*args, n_blocks=ARCH_ATTN_BLOCKS[cfg.arch])
     if cfg.arch == "branch":

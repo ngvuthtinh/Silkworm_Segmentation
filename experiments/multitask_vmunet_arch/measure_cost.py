@@ -92,7 +92,7 @@ def count_gmacs(model: torch.nn.Module, size: int, dev: torch.device) -> dict:
 
 
 @torch.no_grad()
-def bench_infer(model: torch.nn.Module, size: int, batch: int, amp: bool, warmup: int, iters: int, dev: torch.device) -> dict:
+def bench_infer(model: torch.nn.Module, size: int, batch: int, amp: bool, warmup: int, iters: int, dev: torch.device, base_bytes: int = 0) -> dict:
     model.eval()
     x = torch.randn(batch, 3, size, size, device=dev)
 
@@ -113,10 +113,10 @@ def bench_infer(model: torch.nn.Module, size: int, batch: int, amp: bool, warmup
         torch.cuda.synchronize(dev)
         times.append(s.elapsed_time(e))
     med = statistics.median(times)
-    return {"ms_batch": med, "ms_per_img": med / batch, "img_per_s": 1000.0 * batch / med, "peak_gib": torch.cuda.max_memory_allocated(dev) / GIB}
+    return {"ms_batch": med, "ms_per_img": med / batch, "img_per_s": 1000.0 * batch / med, "peak_gib": (torch.cuda.max_memory_allocated(dev) - base_bytes) / GIB}
 
 
-def bench_train(model: torch.nn.Module, size: int, batch: int, warmup: int, steps: int, dev: torch.device) -> dict:
+def bench_train(model: torch.nn.Module, size: int, batch: int, warmup: int, steps: int, dev: torch.device, base_bytes: int = 0) -> dict:
     """Forward + backward + AdamW, AMP, đầu vào ngẫu nhiên; loss giả = mean(output). Không phải loss spatial embedding thật."""
     model.train()
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
@@ -145,25 +145,28 @@ def bench_train(model: torch.nn.Module, size: int, batch: int, warmup: int, step
         torch.cuda.synchronize(dev)
         times.append(s.elapsed_time(e))
     del opt, scaler
-    return {"ms_step": statistics.median(times), "peak_gib": torch.cuda.max_memory_allocated(dev) / GIB}
+    return {"ms_step": statistics.median(times), "peak_gib": (torch.cuda.max_memory_allocated(dev) - base_bytes) / GIB}
 
 
 def measure(arch: str, sizes: list[int], args: argparse.Namespace, dev: torch.device) -> dict:
     torch.manual_seed(0)
+    gc.collect()
+    torch.cuda.empty_cache()
+    base_bytes = torch.cuda.memory_allocated(dev)        # bộ nhớ còn sót từ model trước: trừ khỏi VRAM đỉnh để mỗi arch được đo riêng
     cfg = ArchConfig(arch=arch)
     model = build_model(cfg).to(dev)
     row: dict = {"arch": arch, "params_m": count_params(model), "depths": cfg.depths, "by_size": {}}
     for size in sizes:
         r = count_gmacs(model, size, dev)
-        r["amp"] = bench_infer(model, size, 1, True, args.warmup, args.iters, dev)
-        r["fp32"] = bench_infer(model, size, 1, False, args.warmup, args.iters, dev)
-        r["amp_batch"] = bench_infer(model, size, args.batch, True, args.warmup, args.iters, dev)
+        r["amp"] = bench_infer(model, size, 1, True, args.warmup, args.iters, dev, base_bytes)
+        r["fp32"] = bench_infer(model, size, 1, False, args.warmup, args.iters, dev, base_bytes)
+        r["amp_batch"] = bench_infer(model, size, args.batch, True, args.warmup, args.iters, dev, base_bytes)
         row["by_size"][size] = r
         print(f"  {arch:9s} {size}² | {row['params_m']:.2f} M | {r['gmacs']:.2f} GMACs (scan {r['gmacs_scan']:.2f}) | "
               f"bs1 AMP {r['amp']['ms_per_img']:.1f} ms, fp32 {r['fp32']['ms_per_img']:.1f} ms | "
               f"bs{args.batch} AMP {r['amp_batch']['img_per_s']:.0f} img/s, {r['amp_batch']['peak_gib']:.2f} GiB", flush=True)
     try:
-        row["train"] = bench_train(model, args.train_size, args.train_batch, args.train_warmup, args.train_steps, dev)
+        row["train"] = bench_train(model, args.train_size, args.train_batch, args.train_warmup, args.train_steps, dev, base_bytes)
         print(f"  {arch:9s} train {args.train_size}² bs{args.train_batch} AMP | {row['train']['ms_step']:.0f} ms/bước | {row['train']['peak_gib']:.2f} GiB", flush=True)
     except torch.cuda.OutOfMemoryError:
         row["train"] = None
@@ -171,6 +174,7 @@ def measure(arch: str, sizes: list[int], args: argparse.Namespace, dev: torch.de
     del model
     gc.collect()
     torch.cuda.empty_cache()
+    print(f"  {arch:9s} bộ nhớ còn sót sau khi giải phóng: {(torch.cuda.memory_allocated(dev) - base_bytes) / GIB:.2f} GiB (đã trừ khỏi VRAM đỉnh)", flush=True)
     return row
 
 
